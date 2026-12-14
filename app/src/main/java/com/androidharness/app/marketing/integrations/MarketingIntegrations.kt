@@ -1,0 +1,32 @@
+package com.androidharness.app.marketing.integrations
+
+import com.androidharness.app.marketing.core.CampaignInsight
+import com.androidharness.app.marketing.core.Lead
+import com.androidharness.app.marketing.core.SheetTable
+
+/**
+ * Integration service contracts for the marketing system.
+ *
+ * Phase 0 defines the seams only. Implementations arrive in their phases:
+ * Google Sheets -> Phase 1, Colleges18 CRM -> Phase 2, Meta Ads -> Phase 3.
+ * All implementations must talk HTTP via the shared OkHttp stack and store
+ * credentials via MarketingSecretStore/KeyStoreManager.
+ */
+interface SheetsService {
+    suspend fun readRange(spreadsheetId: String, range: String): SheetTable
+    suspend fun appendRows(spreadsheetId: String, range: String, rows: List<List<String>>): Int
+    suspend fun updateRange(spreadsheetId: String, range: String, rows: List<List<String>>)
+}
+
+interface CrmService {
+    suspend fun listLeads(limit: Int = 100): List<Lead>
+    suspend fun createLead(lead: Lead): String
+    suspend fun updateLead(lead: Lead)
+    suspend fun searchLeads(query: String): List<Lead>
+}
+
+interface MetaAdsService {
+    suspend fun listAdAccounts(): List<String>
+    suspend fun listCampaigns(adAccountId: String): List<String>
+    suspend fun fetchInsights(adAccountId: String, since: String, until: String): List<CampaignInsight>
+}

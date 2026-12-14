@@ -1,0 +1,93 @@
+name: CI Build (Stabilized)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-build-stabilized
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+
+      - name: Set up Gradle (caching)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      # 1) Kotlin compilation (full app, incl. marketing module)
+      - name: Kotlin compilation
+        run: ./gradlew :app:compileCiDebugKotlin --no-daemon --stacktrace
+        id: compile
+
+      # 2) Existing 5 foundation tests
+      - name: Foundation tests (MarketingFoundationTest)
+        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingFoundationTest" --no-daemon --stacktrace
+        id: foundation
+
+      # 3) MarketingPhase1Test (11 tests; 4 @Ignore'd need Robolectric/instrumented)
+      - name: Marketing Phase 1 tests
+        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingPhase1Test" --no-daemon --stacktrace
+        id: phase1
+
+      # 4) Full APK build (x86_64 runner: stock aapt2 works here)
+      - name: APK build
+        run: ./gradlew :app:assembleCiDebug --no-daemon --stacktrace
+        id: apk
+
+      - name: Verify APK
+        if: steps.apk.outcome == 'success'
+        id: verify
+        run: |
+          APK_PATH="app/build/outputs/apk/ci/debug/app-ci-debug.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "ERROR: APK not found at $APK_PATH"
+            exit 1
+          fi
+          SIZE=$(stat -c%s "$APK_PATH")
+          SHA=$(sha256sum "$APK_PATH" | cut -d' ' -f1)
+          echo "APK_PATH=$APK_PATH" >> $GITHUB_OUTPUT
+          echo "APK_SIZE=$SIZE" >> $GITHUB_OUTPUT
+          echo "APK_SHA256=$SHA" >> $GITHUB_OUTPUT
+          echo "APK size: $SIZE bytes"
+          echo "APK SHA-256: $SHA"
+
+      - name: Upload APK artifact
+        if: steps.apk.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: androidharness-ci-debug-apk
+          path: app/build/outputs/apk/ci/debug/app-ci-debug.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/
+          retention-days: 14
+          if-no-files-found: warn

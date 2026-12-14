@@ -1,0 +1,378 @@
+package com.androidharness.app.marketing.tools
+
+import com.androidharness.app.marketing.agents.MarketingAgentEngine
+import com.androidharness.app.marketing.core.MarketingModule
+import com.androidharness.app.marketing.database.MarketingRepository
+import com.androidharness.app.marketing.integrations.ConnectorRegistry
+import com.androidharness.app.tools.Schema
+import com.androidharness.app.tools.Tool
+import com.androidharness.app.tools.ToolContext
+import com.androidharness.app.tools.ToolFailure
+import com.androidharness.app.tools.ToolResult
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+/**
+ * Marketing tools (Phase 1). All implement the existing harness [Tool]
+ * interface and are registered in ToolRegistry.default() — see
+ * [com.androidharness.app.tools.ToolRegistry].
+ *
+ * Safety model:
+ * - Read tools are `isReadOnly = true` and freely available.
+ * - Mutating tools (lead writes, approvals, connector actions) are
+ *   `isReadOnly = false` and additionally route external writes through
+ *   the approval queue (destructive external actions require an APPROVED
+ *   MarketingApproval row).
+ */
+
+private fun str(args: JsonObject, key: String): String? =
+    args[key]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+
+private fun bool(args: JsonObject, key: String, def: Boolean = false): Boolean =
+    args[key]?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: def
+
+private fun long(args: JsonObject, key: String): Long? =
+    args[key]?.jsonPrimitive?.content?.toLongOrNull()
+
+private fun stringList(args: JsonObject, key: String): List<String> =
+    (args[key] as? JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+        ?.filter { it.isNotBlank() } ?: emptyList()
+
+// ---------------------------------------------------------------------
+// Campaign analysis
+// ---------------------------------------------------------------------
+
+class MarketingCampaignSummaryTool(private val repo: MarketingRepository) : Tool {
+    override val name = "marketing_campaign_summary"
+    override val description =
+        "Summarize stored marketing campaigns (defaults to real data only; include_demo=true adds demo rows). Returns per-campaign spend/impressions/clicks/conversions/CPL."
+    override val parametersSchema = Schema.obj(
+        mapOf(
+            "include_demo" to Schema.boolean("Include demo-seeded records (default false)"),
+            "campaign_id" to Schema.string("Optional single campaign id"),
+        )
+    )
+    override val isReadOnly = true
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        try {
+            val includeDemo = bool(args, "include_demo")
+            val onlyId = str(args, "campaign_id")
+            var campaigns = repo.campaigns(includeDemo).let { f ->
+                var l = emptyList<com.androidharness.app.marketing.database.MarketingCampaign>()
+                f.collect { l = it }; l
+            }
+            if (onlyId != null) campaigns = campaigns.filter { it.id == onlyId }
+            if (campaigns.isEmpty()) {
+                return ToolResult(true, "No campaigns found${if (includeDemo) "" else " (real data only — try include_demo=true for samples)"}.")
+            }
+            val out = buildString {
+                for (c in campaigns) {
+                    val t = repo.totals(c.id, includeDemo)
+                    appendLine("• ${c.name} [${c.id}] status=${c.status} demo=${c.isDemo}")
+                    appendLine("  spend=${t.spend} impressions=${t.impressions} clicks=${t.clicks} conversions=${t.conversions} leads=${t.leads} CPL=${t.cpl ?: "n/a"} CTR=${t.ctr}")
+                }
+            }
+            return ToolResult(true, out.trim())
+        } catch (e: Exception) {
+            return ToolResult(false, "Campaign summary failed: ${e.message}")
+        }
+    }
+}
+
+class MarketingRunCampaignAnalystTool(private val repo: MarketingRepository) : Tool {
+    override val name = "marketing_run_campaign_analyst"
+    override val description =
+        "Run the Campaign Analyst agent: evaluates stored campaign metrics against CPL/fatigue rules and persists recommendations. Deterministic (offline)."
+    override val parametersSchema = Schema.obj(
+        mapOf(
+            "include_demo" to Schema.boolean("Include demo campaigns (default false)"),
+            "cpl_threshold" to Schema.string("CPL alert threshold (default 1000)"),
+        )
+    )
+    override val isReadOnly = false
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val engine = MarketingModule.agentEngine(repo)
+        val out = engine.runCampaignAnalyst(
+            includeDemo = bool(args, "include_demo"),
+            cplThreshold = args["cpl_threshold"]?.jsonPrimitive?.content?.toDoubleOrNull() ?: 1000.0,
+        )
+        return if (out.error != null) ToolResult(false, out.summary + " " + out.error)
+        else ToolResult(true, out.summary + (out.aiNarration?.let { "\nAI: $it" } ?: "\n(deterministic rules only — no AI provider configured)"))
+    }
+}
+
+// ---------------------------------------------------------------------
+// Lead intelligence / management
+// ---------------------------------------------------------------------
+
+class MarketingLeadSearchTool(private val repo: MarketingRepository) : Tool {
+    override val name = "marketing_lead_search"
+    override val description = "Search stored leads by name/phone/email substring. Real data only unless include_demo=true."
+    override val parametersSchema = Schema.obj(
+        mapOf(
+            "query" to Schema.string("Name/phone/email fragment"),
+            "include_demo" to Schema.boolean("Include demo leads (default false)"),
+        ),
+        required = listOf("query"),
+    )
+    override val isReadOnly = true
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val q = str(args, "query") ?: throw ToolFailure("query is required")
+        val leads = repo.searchLeads(q, bool(args, "include_demo"))
+        if (leads.isEmpty()) return ToolResult(true, "No leads match \"$q\".")
+        return ToolResult(
+            true,
+            leads.joinToString("\n") { l ->
+                "• #${l.rowId} ${l.name} phone=${l.phone} email=${l.email} status=${l.status} score=${l.qualityScore ?: "n/a"} source=${l.source} demo=${l.isDemo}"
+            }
+        )
+    }
+}
+
+class MarketingRunLeadIntelligenceTool(private val repo: MarketingRepository) : Tool {
+    override val name = "marketing_run_lead_intelligence"
+    override val description = "Run Lead Intelligence: scores every stored lead 0–100 (deterministic) and flags hot leads as recommendations."
+    override val parametersSchema = Schema.obj(
+        mapOf("include_demo" to Schema.boolean("Include demo leads (default false)"))
+    )
+    override val isReadOnly = false
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val out = MarketingModule.agentEngine(repo).runLeadIntelligence(bool(args, "include_demo"))
+        return if (out.error != null) ToolResult(false, out.summary + " " + out.error)
+        else ToolResult(true, out.summary + (out.aiNarration?.let { "\nAI: $it" } ?: "\n(deterministic scoring — no AI provider configured)"))
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEO / Creative
+// ---------------------------------------------------------------------
+
+class MarketingSeoReviewTool(private val repo: MarketingRepository) : Tool {
+    override val name = "marketing_seo_review"
+    override val description = "Run SEO Strategist over target keywords: checks search intent, genericness and local KB coverage."
+    override val parametersSchema = Schema.obj(
+        mapOf("keywords" to Schema.array(Schema.string("Keyword"), "Target keywords (JSON array of strings)")),
+        required = listOf("keywords"),
+    )
+    override val isReadOnly = false
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val kws = stringList(args, "keywords")
+        if (kws.isEmpty()) throw ToolFailure("keywords (array) is required")
+        val out = MarketingModule.agentEngine(repo).runSeoStrategist(kws)
+        if (out.error != null) return ToolResult(false, out.summary + " " + out.error)
+        val body = out.recommendations.joinToString("\n") { "• [${it.severity}] ${it.title} — ${it.body}" }
+        return ToolResult(true, out.summary + if (body.isBlank()) "" else "\n$body")
+    }
+}
+
+class MarketingCreativeReviewTool(private val repo: MarketingRepository) : Tool {
+    override val name = "marketing_creative_review"
+    override val description = "Run Creative Analyst over ad creatives: headline length/hook/CTA/fatigue heuristics (deterministic, offline)."
+    override val parametersSchema = Schema.obj(
+        mapOf(
+            "creatives" to Schema.array(
+                Schema.obj(
+                    mapOf(
+                        "name" to Schema.string("Creative name"),
+                        "headline" to Schema.string("Headline text"),
+                        "body" to Schema.string("Body copy (optional)"),
+                        "campaign_id" to Schema.string("Optional campaign id"),
+                        "ctr" to Schema.string("Observed CTR fraction (optional)"),
+                        "impressions" to Schema.integer("Observed impressions (optional)"),
+                    ),
+                    required = listOf("name", "headline"),
+                ),
+                "Creatives to review (JSON array)",
+            )
+        ),
+        required = listOf("creatives"),
+    )
+    override val isReadOnly = false
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val arr = args["creatives"] as? JsonArray ?: throw ToolFailure("creatives (array) is required")
+        val inputs = arr.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val name = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            val headline = o["headline"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            MarketingAgentEngine.CreativeInput(
+                name = name, headline = headline,
+                body = o["body"]?.jsonPrimitive?.content ?: "",
+                campaignId = o["campaign_id"]?.jsonPrimitive?.content,
+                ctr = o["ctr"]?.jsonPrimitive?.content?.toDoubleOrNull(),
+                impressions = o["impressions"]?.jsonPrimitive?.content?.toLongOrNull(),
+            )
+        }
+        if (inputs.isEmpty()) throw ToolFailure("no valid creatives supplied")
+        val out = MarketingModule.agentEngine(repo).runCreativeAnalyst(inputs)
+        if (out.error != null) return ToolResult(false, out.summary + " " + out.error)
+        val body = out.recommendations.joinToString("\n") { "• [${it.severity}] ${it.title} — ${it.body}" }
+        return ToolResult(true, out.summary + if (body.isBlank()) "" else "\n$body")
+    }
+}
+
+// ---------------------------------------------------------------------
+// Report generation
+// ---------------------------------------------------------------------
+
+class MarketingGenerateReportTool(private val repo: MarketingRepository) : Tool {
+    override val name = "marketing_generate_report"
+    override val description = "Generate and persist a marketing report (daily/weekly/campaign) from stored Room data. Deterministic; optionally AI-narrated when a provider is connected."
+    override val parametersSchema = Schema.obj(
+        mapOf(
+            "kind" to Schema.string("daily | weekly | campaign (default weekly)"),
+            "include_demo" to Schema.boolean("Include demo data (default false)"),
+        )
+    )
+    override val isReadOnly = false
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val kind = str(args, "kind") ?: "weekly"
+        val out = MarketingModule.agentEngine(repo).runMarketingReporter(bool(args, "include_demo"), kind)
+        return if (out.error != null) ToolResult(false, out.summary + " " + out.error)
+        else ToolResult(true, out.summary + (out.aiNarration?.let { "\nAI summary: $it" } ?: ""))
+    }
+}
+
+// ---------------------------------------------------------------------
+// Approval management
+// ---------------------------------------------------------------------
+
+class MarketingApprovalQueueTool(private val repo: MarketingRepository) : Tool {
+    override val name = "marketing_approval_queue"
+    override val description = "List pending marketing approval requests (external writes awaiting user decision)."
+    override val parametersSchema = Schema.obj(emptyMap())
+    override val isReadOnly = true
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val pending = repo.pendingApprovals()
+        if (pending.isEmpty()) return ToolResult(true, "Approval queue is empty — no pending external write actions.")
+        return ToolResult(
+            true,
+            pending.joinToString("\n") { a ->
+                "• #${a.rowId} ${a.actionType} on ${a.targetType}:${a.targetId} by ${a.requestedBy} — ${a.reason}\n  payload: ${a.payloadJson.take(300)}"
+            }
+        )
+    }
+}
+
+class MarketingRequestApprovalTool(private val repo: MarketingRepository) : Tool {
+    override val name = "marketing_request_approval"
+    override val description =
+        "Request user approval for an external write action (PUBLISH_AD, SET_BUDGET, PAUSE_CAMPAIGN, UPDATE_RECORD, SEND_MESSAGE). Nothing executes without approval."
+    override val parametersSchema = Schema.obj(
+        mapOf(
+            "action_type" to Schema.string("PUBLISH_AD|SET_BUDGET|PAUSE_CAMPAIGN|UPDATE_RECORD|SEND_MESSAGE"),
+            "target_type" to Schema.string("CAMPAIGN|LEAD|REPORT|CONNECTOR"),
+            "target_id" to Schema.string("Target id"),
+            "payload_json" to Schema.string("JSON describing the intended action"),
+            "reason" to Schema.string("Why this action is requested"),
+        ),
+        required = listOf("action_type", "target_type", "target_id", "payload_json"),
+    )
+    override val isReadOnly = false
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val id = repo.requestApproval(
+            actionType = str(args, "action_type") ?: throw ToolFailure("action_type required"),
+            targetType = str(args, "target_type") ?: throw ToolFailure("target_type required"),
+            targetId = str(args, "target_id") ?: throw ToolFailure("target_id required"),
+            payloadJson = str(args, "payload_json") ?: throw ToolFailure("payload_json required"),
+            reason = str(args, "reason") ?: "",
+            requestedBy = "agent",
+        )
+        return ToolResult(true, "Approval requested (#$id). Awaiting user decision in Marketing → Approval Queue. Nothing has been executed.")
+    }
+}
+
+class MarketingDecideApprovalTool(private val repo: MarketingRepository) : Tool {
+    override val name = "marketing_decide_approval"
+    override val description = "Approve or reject a pending marketing approval request by id. Approval only marks it APPROVED — execution still needs the executor for that connector."
+    override val parametersSchema = Schema.obj(
+        mapOf(
+            "approval_id" to Schema.integer("Approval row id"),
+            "approve" to Schema.boolean("true=approve, false=reject"),
+        ),
+        required = listOf("approval_id", "approve"),
+    )
+    override val isReadOnly = false
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val id = long(args, "approval_id") ?: throw ToolFailure("approval_id required")
+        val approve = bool(args, "approve")
+        val current = repo.approval(id) ?: throw ToolFailure("approval #$id not found")
+        if (current.status != "PENDING") throw ToolFailure("approval #$id already ${current.status}")
+        repo.decideApproval(id, approve)
+        return ToolResult(true, "Approval #$id ${if (approve) "APPROVED (pending execution via its connector)" else "REJECTED"}.")
+    }
+}
+
+// ---------------------------------------------------------------------
+// Knowledge search + connectors
+// ---------------------------------------------------------------------
+
+class MarketingKnowledgeSearchTool(private val repo: MarketingRepository) : Tool {
+    override val name = "marketing_knowledge_search"
+    override val description = "Keyword-search the local marketing knowledge base (brand, FAQ, pricing, ad-copy docs). Fully offline."
+    override val parametersSchema = Schema.obj(
+        mapOf("query" to Schema.string("Search keywords")),
+        required = listOf("query"),
+    )
+    override val isReadOnly = true
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val q = str(args, "query") ?: throw ToolFailure("query required")
+        val docs = repo.searchKb(q, 10)
+        if (docs.isEmpty()) return ToolResult(true, "No KB documents match \"$q\".")
+        val out = buildJsonObject {
+            put("query", q)
+            put("results", buildJsonArray {
+                for (d in docs) add(buildJsonObject {
+                    put("title", d.title); put("topic", d.topic)
+                    put("excerpt", d.body.take(400))
+                })
+            })
+        }
+        return ToolResult(true, out.toString())
+    }
+}
+
+class MarketingConnectorStatusTool(private val connectors: ConnectorRegistry) : Tool {
+    override val name = "marketing_connector_status"
+    override val description = "Report connection status + diagnostics for Meta Ads, Google Sheets, Colleges18 CRM and KB connectors. Never fabricates a connection."
+    override val parametersSchema = Schema.obj(emptyMap())
+    override val isReadOnly = true
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val lines = connectors.all().map { c ->
+            val d = c.diagnose()
+            "• ${c.id} (${c.displayName}): ${d.state} — ${d.detail}"
+        }
+        return ToolResult(true, lines.joinToString("\n"))
+    }
+}
+
+/** All marketing tools, ready for ToolRegistry registration. */
+fun marketingTools(repo: MarketingRepository, connectors: ConnectorRegistry): List<Tool> = listOf(
+    MarketingCampaignSummaryTool(repo),
+    MarketingRunCampaignAnalystTool(repo),
+    MarketingLeadSearchTool(repo),
+    MarketingRunLeadIntelligenceTool(repo),
+    MarketingSeoReviewTool(repo),
+    MarketingCreativeReviewTool(repo),
+    MarketingGenerateReportTool(repo),
+    MarketingApprovalQueueTool(repo),
+    MarketingRequestApprovalTool(repo),
+    MarketingDecideApprovalTool(repo),
+    MarketingKnowledgeSearchTool(repo),
+    MarketingConnectorStatusTool(connectors),
+)
