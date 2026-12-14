@@ -1,3 +1,4 @@
+
 name: CI Build (Stabilized)
 
 on:
@@ -10,12 +11,13 @@ permissions:
 
 concurrency:
   group: ci-build-stabilized
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -27,7 +29,8 @@ jobs:
           java-version: "17"
 
       - name: Accept Android SDK licenses
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
 
       - name: Set up Gradle (caching)
         uses: gradle/actions/setup-gradle@v4
@@ -35,53 +38,73 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      # 1) Kotlin compilation (full app, incl. marketing module)
+      # 1. Kotlin compilation
       - name: Kotlin compilation
-        run: ./gradlew :app:compileCiDebugKotlin --no-daemon --stacktrace
         id: compile
+        run: ./gradlew :app:compileCiDebugKotlin --no-daemon --stacktrace
 
-      # 2) Existing 5 foundation tests
+      # 2. Foundation tests
       - name: Foundation tests (MarketingFoundationTest)
-        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingFoundationTest" --no-daemon --stacktrace
         id: foundation
+        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingFoundationTest" --no-daemon --stacktrace
 
-      # 3) MarketingPhase1Test (11 tests; 4 @Ignore'd need Robolectric/instrumented)
+      # 3. Marketing Phase 1 tests
       - name: Marketing Phase 1 tests
-        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingPhase1Test" --no-daemon --stacktrace
         id: phase1
+        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingPhase1Test" --no-daemon --stacktrace
 
-      # 4) Full APK build (x86_64 runner: stock aapt2 works here)
+      # 4. Full APK build
       - name: APK build
-        run: ./gradlew :app:assembleCiDebug --no-daemon --stacktrace
         id: apk
+        run: ./gradlew :app:assembleCiDebug --no-daemon --stacktrace
 
+      # 5. APK verification
       - name: Verify APK
-        if: steps.apk.outcome == 'success'
         id: verify
+        if: steps.apk.outcome == 'success'
+        shell: bash
         run: |
+          set -euo pipefail
+
           APK_PATH="app/build/outputs/apk/ci/debug/app-ci-debug.apk"
-          if [ ! -f "$APK_PATH" ]; then
-            echo "ERROR: APK not found at $APK_PATH"
+
+          if [ ! -s "$APK_PATH" ]; then
+            echo "::error::APK missing or empty: $APK_PATH"
             exit 1
           fi
+
           SIZE=$(stat -c%s "$APK_PATH")
-          SHA=$(sha256sum "$APK_PATH" | cut -d' ' -f1)
-          echo "APK_PATH=$APK_PATH" >> $GITHUB_OUTPUT
-          echo "APK_SIZE=$SIZE" >> $GITHUB_OUTPUT
-          echo "APK_SHA256=$SHA" >> $GITHUB_OUTPUT
+          SHA=$(sha256sum "$APK_PATH" | awk '{print $1}')
+
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "APK_SIZE=$SIZE" >> "$GITHUB_OUTPUT"
+          echo "APK_SHA256=$SHA" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## APK Verification"
+            echo "- Path: $APK_PATH"
+            echo "- Size: $SIZE bytes"
+            echo "- SHA-256: \`$SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
           echo "APK size: $SIZE bytes"
           echo "APK SHA-256: $SHA"
 
+      # 6. Upload APK
       - name: Upload APK artifact
-        if: steps.apk.outcome == 'success'
+        id: upload_apk
+        if: steps.verify.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: androidharness-ci-debug-apk
-          path: app/build/outputs/apk/ci/debug/app-ci-debug.apk
-          retention-days: 30
+          path: ${{ steps.verify.outputs.APK_PATH }}
+          retention-days: 3
           if-no-files-found: error
+          compression-level: 0
 
+      # 7. Upload test reports
       - name: Upload test reports
+        id: upload_reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -89,5 +112,33 @@ jobs:
           path: |
             app/build/reports/tests/
             app/build/test-results/
-          retention-days: 14
+          retention-days: 1
           if-no-files-found: warn
+
+      # 8. Final job summary
+      - name: CI Build Summary
+        if: always()
+        shell: bash
+        env:
+          COMPILE_RESULT: ${{ steps.compile.outcome }}
+          FOUNDATION_RESULT: ${{ steps.foundation.outcome }}
+          PHASE1_RESULT: ${{ steps.phase1.outcome }}
+          APK_RESULT: ${{ steps.apk.outcome }}
+          VERIFY_RESULT: ${{ steps.verify.outcome }}
+          UPLOAD_RESULT: ${{ steps.upload_apk.outcome }}
+          REPORT_RESULT: ${{ steps.upload_reports.outcome }}
+        run: |
+          {
+            echo "## AndroidHarness CI Result"
+            echo ""
+            echo "| Stage | Result |"
+            echo "|---|---|"
+            echo "| Kotlin compilation | $COMPILE_RESULT |"
+            echo "| Foundation tests | $FOUNDATION_RESULT |"
+            echo "| Marketing Phase 1 tests | $PHASE1_RESULT |"
+            echo "| APK build | $APK_RESULT |"
+            echo "| APK verification | $VERIFY_RESULT |"
+            echo "| APK upload | $UPLOAD_RESULT |"
+            echo "| Test report upload | $REPORT_RESULT |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          
