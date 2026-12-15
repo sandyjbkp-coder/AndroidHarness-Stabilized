@@ -578,6 +578,7 @@ class MetaAdsConnector(
             val paging = obj["paging"] as? JsonObject
             url = (paging?.get("next")?.jsonPrimitive?.content)?.takeIf { it.isNotBlank() }
         }
+        android.util.Log.i("MetaDaily", "fetchDailyInsights acct=$acct since=$since until=$until rows=${out.size} pages=$guard")
         return out
     }
 

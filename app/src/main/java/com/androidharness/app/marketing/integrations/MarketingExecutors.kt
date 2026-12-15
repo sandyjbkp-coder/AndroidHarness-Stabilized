@@ -148,7 +148,9 @@ class MetaSyncService(
             val dailyRows = runCatching { meta.fetchDailyInsights(account, since, until) }
                 .onFailure { android.util.Log.w("MetaSync", "daily insights skipped for $account: ${it.message}") }
                 .getOrDefault(emptyList())
+            var dailyPersisted = 0
             for (ins in dailyRows) {
+                runCatching {
                 repo.upsertCampaignByExternal(
                     com.androidharness.app.marketing.database.MarketingCampaign(
                         id = "meta-${ins.campaignId}", name = ins.campaignId, adAccountId = account,
@@ -166,7 +168,10 @@ class MetaSyncService(
                         dateStop = ins.dateStop ?: ins.date, frequency = ins.frequency, adAccountId = account,
                     )
                 )
+                dailyPersisted++
+                }.onFailure { android.util.Log.w("MetaSync", "daily persist failed ${ins.campaignId} ${ins.date}: ${it.message}") }
             }
+            android.util.Log.i("MetaSync", "daily persisted=$dailyPersisted/${dailyRows.size} for $account")
             for (ins in rows) {
                 repo.upsertCampaignByExternal(
                     com.androidharness.app.marketing.database.MarketingCampaign(
@@ -187,6 +192,7 @@ class MetaSyncService(
                 )
                 insights++
             }
+            insights += dailyPersisted
         }
         return SyncReport(accounts.size, campaigns, insights,
             "Synced account $locked (${accounts.size} ad accounts checked), $campaigns campaigns, $insights insight rows (${preset.name.lowercase().replace('_',' ')})" +
