@@ -38,10 +38,35 @@ jobs:
       - name: Set up Gradle (caching)
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Decode signing keystore from secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!v:-}" ]; then
+              echo "ERROR: required secret $v is not set" >&2
+              exit 1
+            fi
+          done
+          mkdir -p signing-keys "$RUNNER_TEMP/signing"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > signing-keys/debug.keystore
+          chmod 600 signing-keys/debug.keystore
+          cp signing-keys/debug.keystore "$RUNNER_TEMP/signing/debug.keystore"
+          chmod 600 "$RUNNER_TEMP/signing/debug.keystore"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/signing/debug.keystore" >> "$GITHUB_ENV"
+
       - name: Make gradlew executable
         run: chmod +x gradlew
 
       - name: Run unit tests
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Upload test report (on failure)
@@ -52,6 +77,10 @@ jobs:
           path: app/build/reports/tests/testDebugUnitTest
 
       - name: Build debug APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: Stamp APK with date + commit
