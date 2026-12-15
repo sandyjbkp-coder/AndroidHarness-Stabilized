@@ -371,8 +371,18 @@ class MarketingMetaOpsTool(private val connectors: ConnectorRegistry) : Tool {
     override val parametersSchema = Schema.obj(mapOf(
         "op" to Schema.string("list_adsets | list_ads | list_pages | list_pixels | create_campaign | create_adset | create_adcreative | create_ad | duplicate_campaign | pixel_diag | capi_test"),
         "ad_account_id" to Schema.string("act id (required except list_pages)"),
-        "name" to Schema.string("campaign name (create_campaign)"),
-        "objective" to Schema.string("OUTCOME_LEADS default"),
+        "name" to Schema.string("campaign/adset/ad/creative name"),
+        "objective" to Schema.string("OUTCOME_LEADS default (create_campaign)"),
+        "campaign_id" to Schema.string("source campaign id (duplicate_campaign) or parent campaign (create_adset)"),
+        "daily_budget_minor" to Schema.integer("adset daily budget in minor units, default 10000"),
+        "targeting_json" to Schema.string("adset targeting JSON (optional)"),
+        "adset_id" to Schema.string("parent adset (create_ad)"),
+        "creative_id" to Schema.string("creative (create_ad)"),
+        "lead_gen_form_id" to Schema.string("instant form id for lead creative (create_adcreative)"),
+        "link" to Schema.string("creative link URL"),
+        "message" to Schema.string("creative primary text"),
+        "headline" to Schema.string("creative headline"),
+        "pixel_id" to Schema.string("pixel id (pixel_diag/capi_test)"),
     ))
     override val isReadOnly = false
 
