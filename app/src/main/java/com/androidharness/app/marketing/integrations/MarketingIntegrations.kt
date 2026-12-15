@@ -29,4 +29,11 @@ interface MetaAdsService {
     suspend fun listAdAccounts(): List<String>
     suspend fun listCampaigns(adAccountId: String): List<String>
     suspend fun fetchInsights(adAccountId: String, since: String, until: String): List<CampaignInsight>
+    suspend fun listAdSets(adAccountId: String): List<String>
+    suspend fun listAds(adAccountId: String): List<String>
+    suspend fun listPages(): List<String>
+    suspend fun listPixels(adAccountId: String): List<String>
+    suspend fun createCampaign(
+        adAccountId: String, name: String, objective: String = "OUTCOME_LEADS", paused: Boolean = true,
+    ): String
 }

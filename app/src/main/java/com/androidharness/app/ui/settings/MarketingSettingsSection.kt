@@ -131,6 +131,31 @@ internal fun MarketingSection(container: AppContainer) {
                 },
             ) { Text(if (busy) "Syncing…" else "Sync Meta now") }
         }
+        OutlinedButton(
+            enabled = !busy,
+            onClick = {
+                busy = true
+                scope.launch {
+                    val msg = withContext(Dispatchers.IO) {
+                        runCatching {
+                            // Secure import: reads operator-placed JSON in app cache
+                            // (never shell args / git / logs); secret values never returned.
+                            val f = java.io.File(context.cacheDir, "meta-creds-import.json")
+                            if (!f.exists()) "No import file at cache/meta-creds-import.json — paste token above instead."
+                            else {
+                                val r = com.androidharness.app.marketing.integrations.CredentialImport
+                                    .importMetaCredentials(context, f)
+                                f.delete()
+                                "Imported: tokenStored=${r.tokenStored} appIdStored=${r.appIdStored} " +
+                                    "account=${r.adAccountId} page=${r.pageId} pixel=${r.pixelId} — ${r.diagnoseState}"
+                            }
+                        }.getOrElse { "Import failed: ${it.message ?: it.javaClass.simpleName}" }
+                    }
+                    statusLine = msg
+                    busy = false
+                }
+            },
+        ) { Text("Import credentials from cache file") }
         if (statusLine.isNotEmpty()) {
             Text(statusLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

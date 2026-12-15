@@ -68,7 +68,16 @@ class PythonAgentBridge(
     fun start(): Boolean {
         if (process != null) return true
         return try {
-            val cmd = listOf("su", "-c", "$pythonBin $bridgeScript $agentRoot")
+            // Prefer direct exec (works in app sandbox when python lives in
+            // app-private linux prefix); fall back to su only when needed.
+            // Previous code always used `su -c`, which fails with ENOENT on
+            // devices where su is not on the app process PATH.
+            val direct = java.io.File(pythonBin)
+            val cmd = if (direct.exists()) {
+                listOf(pythonBin, bridgeScript, agentRoot)
+            } else {
+                listOf("su", "-c", "$pythonBin $bridgeScript $agentRoot")
+            }
             Log.i(TAG, "starting bridge: $cmd")
             process = Runtime.getRuntime().exec(cmd.toTypedArray())
             writer = OutputStreamWriter(process!!.outputStream, "UTF-8")
@@ -206,17 +215,32 @@ class PythonAgentBridge(
     }
 
     companion object {
-        private const val DEFAULT_PYTHON = "/data/local/tmp/androidharness/com.androidharness.app.ci.debug/linux/bin/python3"
-        private const val DEFAULT_BRIDGE = "/data/data/com.androidharness.app.ci.debug/files/agent/bridge.py"
-        private const val DEFAULT_AGENT_ROOT = "/data/data/com.androidharness.app.ci.debug/files/agent"
+        /**
+         * Resolve python3 from candidates in order: app-private linux prefix
+         * (filesDir/linux/bin — deployed by LinuxEnvironment), then the
+         * shared-storage scratch prefix, then bare `python3` on PATH.
+         * The previous hardcoded /data/local/tmp path did not exist on most
+         * installs, which (combined with unconditional `su`) made the bridge
+         * unstartable even when a working python was present.
+         */
+        fun resolvePython(context: Context): String {
+            val candidates = listOf(
+                java.io.File(context.filesDir, "linux/bin/python3").absolutePath,
+                "/data/local/tmp/androidharness/${context.packageName}/linux/bin/python3",
+                "/data/local/tmp/androidharness/com.androidharness.app.ci.debug/linux/bin/python3",
+                "python3",
+            )
+            return candidates.firstOrNull { java.io.File(it).exists() } ?: candidates.last()
+        }
 
-        /** Create a bridge using defaults that match the deployed app environment. */
+        /** Create a bridge using paths derived from the app's own filesDir. */
         fun createDefault(context: Context): PythonAgentBridge {
+            val agentRoot = java.io.File(context.filesDir, "agent").absolutePath
             return PythonAgentBridge(
                 context = context,
-                pythonBin = DEFAULT_PYTHON,
-                bridgeScript = DEFAULT_BRIDGE,
-                agentRoot = DEFAULT_AGENT_ROOT,
+                pythonBin = resolvePython(context),
+                bridgeScript = java.io.File(agentRoot, "bridge.py").absolutePath,
+                agentRoot = agentRoot,
             )
         }
     }

@@ -361,6 +361,41 @@ class MarketingConnectorStatusTool(private val connectors: ConnectorRegistry) : 
     }
 }
 
+class MarketingMetaOpsTool(private val connectors: ConnectorRegistry) : Tool {
+    override val name = "marketing_meta_ops"
+    override val description = "List live Meta ad sets/ads/pages/pixels for an ad account, or create a (paused) campaign. Reads are free; create requires explicit name args."
+    override val parametersSchema = Schema.obj(mapOf(
+        "op" to Schema.string("list_adsets | list_ads | list_pages | list_pixels | create_campaign"),
+        "ad_account_id" to Schema.string("act id (required except list_pages)"),
+        "name" to Schema.string("campaign name (create_campaign)"),
+        "objective" to Schema.string("OUTCOME_LEADS default"),
+    ))
+    override val isReadOnly = false
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val op = str(args, "op") ?: return ToolResult(false, "op required")
+        val acct = str(args, "ad_account_id") ?: ""
+        return try {
+            val meta = connectors.meta
+            val out = when (op) {
+                "list_adsets" -> "adsets: " + meta.listAdSets(acct).joinToString(",")
+                "list_ads" -> "ads: " + meta.listAds(acct).joinToString(",")
+                "list_pages" -> "pages: " + meta.listPages().joinToString(",")
+                "list_pixels" -> "pixels: " + meta.listPixels(acct).joinToString(",")
+                "create_campaign" -> {
+                    val name = str(args, "name") ?: return ToolResult(false, "name required for create_campaign")
+                    val objective = str(args, "objective") ?: "OUTCOME_LEADS"
+                    "created campaign id=" + meta.createCampaign(acct, name, objective, paused = true)
+                }
+                else -> return ToolResult(false, "unknown op: " + op)
+            }
+            ToolResult(true, out)
+        } catch (e: Exception) {
+            ToolResult(false, "Meta op failed: " + (e.message ?: e.javaClass.simpleName))
+        }
+    }
+}
+
 class MarketingMetaSyncTool(
     private val repo: MarketingRepository,
     private val connectors: ConnectorRegistry,
@@ -416,4 +451,5 @@ fun marketingTools(repo: MarketingRepository, connectors: ConnectorRegistry): Li
     MarketingConnectorStatusTool(connectors),
     MarketingMetaSyncTool(repo, connectors),
     MarketingExecuteApprovalsTool(repo, connectors),
+    MarketingMetaOpsTool(connectors),
 )

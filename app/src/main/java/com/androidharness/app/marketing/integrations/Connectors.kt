@@ -141,6 +141,55 @@ class MetaAdsConnector(
         return data.mapNotNull { (it as? JsonObject)?.get("id")?.jsonPrimitive?.content }
     }
 
+    private fun idsFrom(obj: JsonObject, url: String): List<String> {
+        val data = obj["data"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+        return data.mapNotNull { (it as? JsonObject)?.get("id")?.jsonPrimitive?.content }
+    }
+
+    override suspend fun listAdSets(adAccountId: String): List<String> {
+        val token = requireToken()
+        return idsFrom(http.getJson("$graphBaseUrl/$adAccountId/adsets?fields=id,name,status&limit=50&access_token=$token"), adAccountId)
+    }
+
+    override suspend fun listAds(adAccountId: String): List<String> {
+        val token = requireToken()
+        return idsFrom(http.getJson("$graphBaseUrl/$adAccountId/ads?fields=id,name,status&limit=50&access_token=$token"), adAccountId)
+    }
+
+    override suspend fun listPages(): List<String> {
+        val token = requireToken()
+        return idsFrom(http.getJson("$graphBaseUrl/me/accounts?fields=id,name&access_token=$token"), "me/accounts")
+    }
+
+    override suspend fun listPixels(adAccountId: String): List<String> {
+        val token = requireToken()
+        return idsFrom(http.getJson("$graphBaseUrl/$adAccountId/adspixels?fields=id,name&access_token=$token"), adAccountId)
+    }
+
+    /**
+     * Create a campaign (PAUSED by default). Live-verified param set:
+     * OUTCOME_* objective + special_ad_categories=[] +
+     * is_adset_budget_sharing_enabled (modern Graph requirement).
+     * Mutations go through approvals for budget/status; creation itself is
+     * called by the guarded executor / tools only.
+     */
+    override suspend fun createCampaign(
+        adAccountId: String, name: String, objective: String, paused: Boolean,
+    ): String {
+        val token = requireToken()
+        val payload = buildJsonObject {
+            put("name", name)
+            put("objective", objective)
+            put("status", if (paused) "PAUSED" else "ACTIVE")
+            put("special_ad_categories", kotlinx.serialization.json.JsonArray(emptyList()))
+            put("is_adset_budget_sharing_enabled", false)
+            put("access_token", token)
+        }
+        val obj = http.postJson("$graphBaseUrl/$adAccountId/campaigns", payload)
+        return obj["id"]?.jsonPrimitive?.content
+            ?: throw IllegalStateException("Meta createCampaign returned no id: $obj")
+    }
+
     override suspend fun fetchInsights(
         adAccountId: String, since: String, until: String,
     ): List<CampaignInsight> {
@@ -160,7 +209,9 @@ class MetaAdsConnector(
                 impressions = o["impressions"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
                 clicks = o["clicks"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
                 spend = o["spend"]?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0,
-                conversions = o["conversions"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
+                conversions = (o["conversions"] as? kotlinx.serialization.json.JsonArray)
+                    ?.sumOf { ((it as? JsonObject)?.get("value")?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0) }?.toLong()
+                    ?: o["conversions"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
             )
         }
     }
