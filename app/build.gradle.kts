@@ -31,11 +31,69 @@ android {
     }
 
     signingConfigs {
-        getByName("debug") {
-            val stableDebugKey = rootProject.file("signing-keys/debug.keystore")
-            if (stableDebugKey.exists()) {
-                storeFile = stableDebugKey
+        // Single stable signing identity for local and CI builds.
+        // Resolution order:
+        //   1. KEYSTORE_FILE / ANDROID_KEYSTORE_FILE env (CI decodes the
+        //      keystore from the KEYSTORE_BASE64 secret to this path)
+        //   2. signing-keys/debug.keystore in the project root (local dev;
+        //      gitignored, never committed)
+        // Credentials come from KEYSTORE_PASSWORD / KEY_PASSWORD / KEY_ALIAS
+        // (or ANDROID_* equivalents) in CI, and default to the well-known
+        // Android debug identity when the local keystore file is present.
+        // Missing file or credentials fail the build immediately instead of
+        // silently falling back to a machine-specific debug keystore.
+        val signingEnvProps = providers.gradleProperty("signing").orNull?.let { raw ->
+            raw.split(",").mapNotNull { part ->
+                val kv = part.split("=", limit = 2)
+                if (kv.size == 2) kv[0].trim() to kv[1].trim() else null
+            }.toMap()
+        } ?: emptyMap()
+        fun signingCredential(vararg names: String): String? {
+            for (name in names) {
+                val fromProp = signingEnvProps[name]
+                if (!fromProp.isNullOrBlank()) return fromProp
+                val fromEnv = providers.environmentVariable(name).orNull
+                if (!fromEnv.isNullOrBlank()) return fromEnv
             }
+            return null
+        }
+
+        getByName("debug") {
+            val envStoreFile = signingCredential("KEYSTORE_FILE", "ANDROID_KEYSTORE_FILE")
+            val localStoreFile = rootProject.file("signing-keys/debug.keystore")
+            val resolvedStoreFile = if (!envStoreFile.isNullOrBlank()) {
+                file(envStoreFile)
+            } else if (localStoreFile.exists()) {
+                localStoreFile
+            } else {
+                rootProject.file("signing-keys/debug.keystore")
+            }
+            val resolvedStorePassword = signingCredential("KEYSTORE_PASSWORD", "ANDROID_KEYSTORE_PASSWORD")
+                ?: if (resolvedStoreFile.exists()) "android" else null
+            val resolvedKeyAlias = signingCredential("KEY_ALIAS", "ANDROID_KEY_ALIAS")
+                ?: "androiddebugkey"
+            val resolvedKeyPassword = signingCredential("KEY_PASSWORD", "ANDROID_KEY_PASSWORD")
+                ?: resolvedStorePassword
+
+            if (!resolvedStoreFile.exists()) {
+                throw GradleException(
+                    "Stable signing keystore not found at ${resolvedStoreFile.absolutePath}. " +
+                        "Place signing-keys/debug.keystore locally or set KEYSTORE_FILE " +
+                        "(CI decodes it from the KEYSTORE_BASE64 secret). " +
+                        "Refusing to fall back to the machine-specific debug keystore."
+                )
+            }
+            if (resolvedStorePassword.isNullOrBlank() || resolvedKeyPassword.isNullOrBlank() || resolvedKeyAlias.isBlank()) {
+                throw GradleException(
+                    "Missing signing credentials. Set KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD " +
+                        "in the environment (CI: GitHub Actions secrets)."
+                )
+            }
+
+            storeFile = resolvedStoreFile
+            storePassword = resolvedStorePassword
+            keyAlias = resolvedKeyAlias
+            keyPassword = resolvedKeyPassword
         }
     }
 
