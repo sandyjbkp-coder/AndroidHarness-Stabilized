@@ -241,6 +241,7 @@ class AppContainer(val appContext: Context) {
     val taskOrchestrator: TaskOrchestrator by lazy {
         TaskOrchestrator(appContext)
     }
+    val marketingConnectors = com.androidharness.app.marketing.integrations.ConnectorRegistry.default(appContext, keys, marketing)
     val registry = ToolRegistry.default(
         fetchClient, todoStore, backgroundProcesses, linuxEnv, root, shellRouter, skills, codeGraph,
         imageStore = images,
@@ -249,7 +250,7 @@ class AppContainer(val appContext: Context) {
         appContext = appContext,
         taskOrchestrator = taskOrchestrator,
         marketingRepo = marketing,
-        marketingConnectors = com.androidharness.app.marketing.integrations.ConnectorRegistry.default(appContext, keys, marketing),
+        marketingConnectors = marketingConnectors,
     )
     val mcp = com.androidharness.app.tools.mcp.McpManager(appContext, linuxEnv, keys, codeGraph)
     val engine = AgentEngine(

@@ -18,6 +18,7 @@ internal enum class SettingsPage(
     GITHUB("GitHub", "Connect your account and manage repository access", "Connections", "oauth login git pat token scopes"),
     SEARCH("Web search", "Search provider and API credentials", "Connections", "brave tavily keyless internet"),
     MCP("Connected tools", "Add and configure MCP servers", "Connections", "mcp integrations servers transport"),
+    MARKETING("Marketing", "Meta Ads, Google Sheets and CRM credentials", "Connections", "marketing meta facebook ads token sheets crm leads"),
     WORKSPACE("Workspaces", "Choose, add and manage your project folders", "Workspace & device", "storage files saf folder project remembered permissions grants revoke always"),
     ENVIRONMENT("Terminal & device", "Linux tools, root access, storage permissions and background access", "Workspace & device", "root shell packages environment battery optimization keep alive"),
     BACKUP("Backups", "Encrypted settings and chat backups", "App & data", "restore history archive transfer password providers keys encryption"),

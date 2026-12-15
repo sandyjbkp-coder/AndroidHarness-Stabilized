@@ -157,6 +157,7 @@ private fun settingsIcon(page: SettingsPage): ImageVector = when (page) {
     SettingsPage.GITHUB -> Icons.Outlined.Code
     SettingsPage.SEARCH -> Icons.Outlined.TravelExplore
     SettingsPage.MCP -> Icons.Outlined.Extension
+    SettingsPage.MARKETING -> Icons.Outlined.Campaign
     SettingsPage.WORKSPACE -> Icons.Outlined.Folder
     SettingsPage.ENVIRONMENT -> Icons.Outlined.Terminal
     SettingsPage.BACKUP -> Icons.Outlined.Archive

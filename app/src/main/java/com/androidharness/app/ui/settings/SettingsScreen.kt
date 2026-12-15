@@ -263,6 +263,7 @@ fun SettingsScreen(
                         SettingsPage.GITHUB -> GitHubSection(container)
                         SettingsPage.SEARCH -> WebSearchSection(container)
                         SettingsPage.MCP -> McpSection(container)
+                        SettingsPage.MARKETING -> MarketingSection(container)
                         SettingsPage.WORKSPACE -> {
                             RememberedPermissionsSection(container)
                             WorkspaceSection(

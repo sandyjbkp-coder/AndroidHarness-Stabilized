@@ -1,0 +1,142 @@
+package com.androidharness.app.ui.settings
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.androidharness.app.AppContainer
+import com.androidharness.app.data.KeyStoreManager
+import com.androidharness.app.marketing.integrations.ConnectorRegistry
+import com.androidharness.app.marketing.integrations.ConnectorState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Marketing credentials (Meta / Sheets / CRM). Values are written only into
+ * KeyStoreManager (EncryptedSharedPreferences) and never shown back — fields
+ * start empty with a "stored" hint when a value exists.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MarketingSection(container: AppContainer) {
+    val context = LocalContext.current
+    val keys = remember(context) { KeyStoreManager(context) }
+    val connectors = remember(container) { container.marketingConnectors }
+    val scope = rememberCoroutineScope()
+
+    var metaToken by remember { mutableStateOf("") }
+    var metaAppId by remember { mutableStateOf("") }
+    var googleAccess by remember { mutableStateOf("") }
+    var sheetsId by remember { mutableStateOf("") }
+    var crmKey by remember { mutableStateOf("") }
+    var crmUrl by remember { mutableStateOf("") }
+    var statusLine by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+
+    fun refreshStatus() {
+        statusLine = connectors.all().joinToString("\n") { c ->
+            val d = c.diagnose()
+            "• ${c.id}: ${d.state} — ${d.detail}"
+        }
+    }
+    LaunchedEffect(Unit) { refreshStatus() }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Meta Ads", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        Text(
+            "Graph API token + App ID unlock live sync (${'$'}marketing_meta_sync) and guarded budget/status writes.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = metaToken, onValueChange = { metaToken = it },
+            label = { Text(if (keys.metaAccessToken() != null) "Meta access token (stored)" else "Meta access token") },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+        )
+        OutlinedTextField(
+            value = metaAppId, onValueChange = { metaAppId = it },
+            label = { Text(if (keys.metaAppId() != null) "Meta App ID (stored)" else "Meta App ID") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+        )
+        Text("Google Sheets / CRM", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        OutlinedTextField(
+            value = googleAccess, onValueChange = { googleAccess = it },
+            label = { Text(if (keys.googleAccessToken() != null) "Google access token (stored)" else "Google access token") },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+        )
+        OutlinedTextField(
+            value = sheetsId, onValueChange = { sheetsId = it },
+            label = { Text(if (keys.sheetsSpreadsheetId() != null) "Sheets spreadsheet ID (stored)" else "Sheets spreadsheet ID") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = crmKey, onValueChange = { crmKey = it },
+                label = { Text(if (keys.crmApiKey() != null) "CRM API key (stored)" else "CRM API key") },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true, modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp),
+            )
+            OutlinedTextField(
+                value = crmUrl, onValueChange = { crmUrl = it },
+                label = { Text(if (keys.crmBaseUrl() != null) "CRM base URL (stored)" else "CRM base URL") },
+                singleLine = true, modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+                enabled = !busy,
+                onClick = {
+                    if (metaToken.isNotBlank()) keys.putMetaAccessToken(metaToken.trim())
+                    if (metaAppId.isNotBlank()) keys.putMetaAppId(metaAppId.trim())
+                    if (googleAccess.isNotBlank()) keys.putGoogleAccessToken(googleAccess.trim())
+                    if (sheetsId.isNotBlank()) keys.putSheetsSpreadsheetId(sheetsId.trim())
+                    if (crmKey.isNotBlank()) keys.putCrmApiKey(crmKey.trim())
+                    if (crmUrl.isNotBlank()) keys.putCrmBaseUrl(crmUrl.trim())
+                    metaToken = ""; googleAccess = ""; crmKey = ""
+                    refreshStatus()
+                },
+            ) { Text("Save credentials") }
+            OutlinedButton(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        val msg = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val report = com.androidharness.app.marketing.integrations.MetaSyncService(
+                                    container.marketing, connectors.meta,
+                                ).syncAll()
+                                report.message
+                            }.getOrElse { "Sync failed: ${it.message ?: it.javaClass.simpleName}" }
+                        }
+                        statusLine = msg + "\n" + connectors.all().joinToString("\n") { c -> "• ${c.id}: ${c.diagnose().state}" }
+                        busy = false
+                    }
+                },
+            ) { Text(if (busy) "Syncing…" else "Sync Meta now") }
+        }
+        if (statusLine.isNotEmpty()) {
+            Text(statusLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(
+            "Stored values are never displayed. Paste a new value to replace; leave blank to keep the stored one.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
