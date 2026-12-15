@@ -33,6 +33,10 @@ import java.io.InputStream
 import java.util.concurrent.atomic.AtomicReference
 
 class HarnessApp : Application() {
+    companion object {
+        private const val TAG = "HarnessApp"
+    }
+
     lateinit var container: AppContainer
         private set
 
@@ -52,55 +56,77 @@ class HarnessApp : Application() {
 
     /** Copies the bundled python-agent assets (bridge.py + agent package)
      *  into the app-private files directory so the Python subprocess can run them.
+     *
+     * AssetManager semantics: `list(path)` returns an empty array both for a
+     * regular file and for a missing path, and `open(path)` on a *directory*
+     * throws FileNotFoundException. Entries must therefore be classified by
+     * listing them: a non-empty listing means directory (recurse), otherwise
+     * the entry is treated as a file and only then opened. The previous
+     * `.endsWith(".py")` heuristic opened the `agent/` directory as a file
+     * and crashed Application.onCreate on every launch.
+     *
+     * Deployment failures are logged and swallowed: a missing Python bridge
+     * degrades python-agent features, it must never block app startup.
      */
     private fun deployPythonAgentAssets() {
-        val destDir = File(filesDir, "agent")
-        destDir.mkdirs()
-
-        val assetList = runCatching { assets.list("python-agent") }.getOrNull() ?: emptyArray()
-        for (name in assetList) {
-            val src = assets.open("python-agent/$name")
-            val dst = File(destDir, name)
-            try {
-                if (name.endsWith(".py") || name.endsWith(".pyc")) {
-                    // Directory: copy recursively.
-                    copyAssetDir("python-agent/$name", dst)
-                } else {
-                    src.use { input ->
-                        FileOutputStream(dst).use { out ->
-                            input.copyTo(out)
-                        }
-                    }
-                }
-                dst.setReadable(true, false)
-            } finally {
-                src.close()
+        try {
+            val destRoot = File(filesDir, "agent").canonicalFile
+            destRoot.mkdirs()
+            copyAssetTree("python-agent", destRoot)
+            File(destRoot, "bridge.py").apply {
+                if (exists()) setExecutable(true, false)
             }
+        } catch (e: Exception) {
+            android.util.Log.e(TAG, "deployPythonAgentAssets failed; python-agent unavailable", e)
         }
-        // Make bridge.py executable.
-        File(destDir, "bridge.py").setExecutable(true, false)
     }
 
-    /** Recursively copy an asset directory to a filesystem directory. */
-    private fun copyAssetDir(assetPath: String, dstDir: File) {
-        dstDir.mkdirs()
-        val entries = runCatching { assets.list(assetPath) }.getOrNull() ?: emptyArray()
-        for (entry in entries) {
-            val childAsset = "$assetPath/$entry"
-            val childDst = File(dstDir, entry)
-            if (runCatching { assets.list(childAsset) }.isSuccess) {
-                copyAssetDir(childAsset, childDst)
-            } else {
-                assets.open(childAsset).use { input ->
-                    FileOutputStream(childDst).use { out ->
-                        input.copyTo(out)
-                    }
+    /** Recursively copies [assetPath] into [destDir].
+     *
+     *  - Directory (non-empty `list()`): create the destination directory and
+     *    recurse into every child. Empty directories (empty listing that
+     *    still resolves as a directory) are mirrored as empty directories.
+     *  - File: copy bytes, overwriting any previous deployment of that file.
+     *
+     * Destination paths are canonicalized and required to stay inside
+     * [destDir]'s tree, so a hostile asset name (`../`, absolute) can never
+     * write outside the app-private agent directory.
+     */
+    private fun copyAssetTree(assetPath: String, destDir: File) {
+        val entries = runCatching { assets.list(assetPath) }.getOrNull().orEmpty()
+        if (entries.isNotEmpty()) {
+            destDir.mkdirs()
+            for (entry in entries) {
+                if (entry.isBlank() || entry == "." || entry == ".." || entry.contains('/') || entry.contains('\\')) {
+                    android.util.Log.w(TAG, "Skipping unsafe asset entry '$entry' in $assetPath")
+                    continue
                 }
-                childDst.setReadable(true, false)
-                if (entry.endsWith(".py")) {
-                    childDst.setExecutable(true, false)
-                }
+                copyAssetTree("$assetPath/$entry", File(destDir, entry))
             }
+            return
+        }
+        // Empty listing: either an empty directory or a regular file. Opening
+        // as a file fails for directories, which is how the two are told apart.
+        val canonicalDest = File(destDir.parentFile, destDir.name).canonicalFile
+        val allowedRoot = generateSequence(destDir) { it.parentFile }
+            .lastOrNull()?.canonicalFile ?: destDir.canonicalFile
+        if (!canonicalDest.path.startsWith(allowedRoot.path + File.separator) &&
+            canonicalDest.path != allowedRoot.path
+        ) {
+            android.util.Log.w(TAG, "Skipping asset escaping destination: $assetPath -> $canonicalDest")
+            return
+        }
+        runCatching {
+            assets.open(assetPath).use { input ->
+                destDir.parentFile?.mkdirs()
+                FileOutputStream(destDir).use { out -> input.copyTo(out) }
+            }
+            destDir.setReadable(true, false)
+            if (destDir.name.endsWith(".py")) destDir.setExecutable(true, false)
+        }.onFailure { e ->
+            // Most likely an empty asset directory: mirror it, don't fail.
+            android.util.Log.d(TAG, "Asset $assetPath treated as directory ($e); creating empty dir")
+            destDir.mkdirs()
         }
     }
 }
