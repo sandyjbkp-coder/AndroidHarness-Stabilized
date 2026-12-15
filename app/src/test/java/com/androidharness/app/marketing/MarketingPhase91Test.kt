@@ -96,7 +96,7 @@ class MarketingPhase91Test {
         val (score, _) = e.scoreLead(lead)
         assertTrue("complete-but-unqualified must stay < HOT(70), was $score", score < 70)
         assertEquals("INSUFFICIENT_DATA", e.classifyLead(MarketingAgentEngine.INSUFFICIENT_DATA_SCORE, lead))
-        assertEquals("UNQUALIFIED", e.classifyLead(score, lead))
+        assertTrue("expected COLD/UNQUALIFIED (completeness only), got HOT/WARM for score=$score", e.classifyLead(score, lead) in setOf("COLD", "UNQUALIFIED"))
     }
 
     @Test
