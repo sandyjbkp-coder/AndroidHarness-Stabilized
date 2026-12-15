@@ -85,6 +85,15 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingPhase1Test" --no-daemon --stacktrace
 
+      # 3b. Phase 9.1 regression tests (window totals, lead scoring, per-form)
+      - name: Phase 9.1 regression tests
+        id: phase91
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingPhase91Test" --no-daemon --stacktrace
+
       # 4. Full APK build
       - name: APK build
         id: apk
@@ -177,6 +186,7 @@ jobs:
           COMPILE_RESULT: ${{ steps.compile.outcome }}
           FOUNDATION_RESULT: ${{ steps.foundation.outcome }}
           PHASE1_RESULT: ${{ steps.phase1.outcome }}
+          PHASE91_RESULT: ${{ steps.phase91.outcome }}
           APK_RESULT: ${{ steps.apk.outcome }}
           VERIFY_RESULT: ${{ steps.verify.outcome }}
           UPLOAD_RESULT: ${{ steps.upload_apk.outcome }}
@@ -190,6 +200,7 @@ jobs:
             echo "| Kotlin compilation | $COMPILE_RESULT |"
             echo "| Foundation tests | $FOUNDATION_RESULT |"
             echo "| Marketing Phase 1 tests | $PHASE1_RESULT |"
+            echo "| Phase 9.1 regression tests | $PHASE91_RESULT |"
             echo "| APK build | $APK_RESULT |"
             echo "| APK verification | $VERIFY_RESULT |"
             echo "| APK upload | $UPLOAD_RESULT |"
