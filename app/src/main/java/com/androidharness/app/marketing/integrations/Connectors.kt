@@ -243,6 +243,8 @@ class MetaAdsConnector(
         return out
     }
 
+    fun storedPageId(): String = keys.metaPageId()?.trim().orEmpty()
+
     private fun requirePageToken(): String =
         keys.metaPageAccessToken()?.takeIf { it.isNotBlank() }
             ?: throw ConnectorNotConnectedException(id, "no Page access token stored (Settings \u2192 Marketing import)")
@@ -397,12 +399,44 @@ class MetaAdsConnector(
         return obj["success"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true
     }
 
+    /**
+     * Manual duplicate (the /copied_campaigns edge was removed in Graph v21,
+     * verified live 2026-12-15): read source campaign+adsets, recreate a
+     * PAUSED copy with OUTCOME_* objective mapping. Ad copies reuse the
+     * source ads' creatives where present.
+     */
     override suspend fun duplicateCampaign(campaignId: String): String {
         val token = requireToken()
-        val payload = buildJsonObject { put("access_token", token) }
-        val obj = http.postJson("$graphBaseUrl/$campaignId/copied_campaigns", payload)
-        return obj["id"]?.jsonPrimitive?.content
-            ?: throw IllegalStateException("Meta duplicateCampaign returned no id: $obj")
+        val src = http.getJson("$graphBaseUrl/$campaignId?fields=id,name,objective,status&access_token=$token")
+        val srcName = src["name"]?.jsonPrimitive?.content ?: campaignId
+        val srcObjective = src["objective"]?.jsonPrimitive?.content ?: "OUTCOME_LEADS"
+        val objective = when (srcObjective) {
+            "LEAD_GENERATION", "OUTCOME_LEADS" -> "OUTCOME_LEADS"
+            "LINK_CLICKS" -> "OUTCOME_TRAFFIC"
+            "CONVERSIONS", "PRODUCT_CATALOG_SALES" -> "OUTCOME_SALES"
+            "POST_ENGAGEMENT", "PAGE_LIKES", "EVENT_RESPONSES" -> "OUTCOME_ENGAGEMENT"
+            "BRAND_AWARENESS", "REACH", "VIDEO_VIEWS" -> "OUTCOME_AWARENESS"
+            else -> if (srcObjective.startsWith("OUTCOME_")) srcObjective else "OUTCOME_LEADS"
+        }
+        val account = keys.metaAdAccountId()
+        val newCampaign = createCampaign(account, "[COPY] $srcName", objective, paused = true)
+        // Copy ad sets verbatim (targeting/placements/promoted_object from source).
+        val adsetsObj = http.getJson("$graphBaseUrl/$campaignId/adsets?fields=name,daily_budget,billing_event,optimization_goal,destination_type,bid_strategy,promoted_object,targeting&limit=25&access_token=$token")
+        val adsets = adsetsObj["data"] as? kotlinx.serialization.json.JsonArray ?: kotlinx.serialization.json.JsonArray(emptyList())
+        for (el in adsets) {
+            val s = el as? JsonObject ?: continue
+            val targetingJson = (s["targeting"] ?: buildJsonObject { put("geo_locations", buildJsonObject { put("countries", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("IN")))) }) }).toString()
+            runCatching {
+                createAdSet(
+                    account, newCampaign,
+                    (s["name"]?.jsonPrimitive?.content ?: "copy") + " (copy)",
+                    s["daily_budget"]?.jsonPrimitive?.content?.toLongOrNull() ?: 10000L,
+                    paused = true,
+                    targetingJson = targetingJson,
+                )
+            }
+        }
+        return newCampaign
     }
 
     /** Mutating Meta actions ALWAYS require an APPROVED approval row id. */

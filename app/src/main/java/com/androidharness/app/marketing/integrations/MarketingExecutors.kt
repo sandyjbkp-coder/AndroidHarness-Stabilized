@@ -141,7 +141,10 @@ class MetaSyncService(
     suspend fun syncLeads(pageId: String): String {
         val diag = meta.diagnose()
         if (diag.state != ConnectorState.CONNECTED) return "Meta not connected: ${diag.detail}"
-        val forms = meta.listLeadForms(pageId)
+        // Resolve Page: explicit arg wins, else stored Page id from import.
+        val resolvedPage = pageId.ifBlank { meta.storedPageId() }
+        if (resolvedPage.isBlank()) return "Lead sync failed: page_id required (Settings \u2192 Marketing import stores it)"
+        val forms = meta.listLeadForms(resolvedPage)
         var added = 0
         var seen = 0
         for (formId in forms) {

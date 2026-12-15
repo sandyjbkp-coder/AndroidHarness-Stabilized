@@ -365,7 +365,7 @@ class MarketingMetaOpsTool(private val connectors: ConnectorRegistry) : Tool {
     override val name = "marketing_meta_ops"
     override val description = "List live Meta ad sets/ads/pages/pixels for an ad account, or create a (paused) campaign. Reads are free; create requires explicit name args."
     override val parametersSchema = Schema.obj(mapOf(
-        "op" to Schema.string("list_adsets | list_ads | list_pages | list_pixels | create_campaign | create_adset | create_adcreative | create_ad | sync_leads | pixel_diag | capi_test"),
+        "op" to Schema.string("list_adsets | list_ads | list_pages | list_pixels | create_campaign | create_adset | create_adcreative | create_ad | duplicate_campaign | pixel_diag | capi_test"),
         "ad_account_id" to Schema.string("act id (required except list_pages)"),
         "name" to Schema.string("campaign name (create_campaign)"),
         "objective" to Schema.string("OUTCOME_LEADS default"),
@@ -406,10 +406,9 @@ class MarketingMetaOpsTool(private val connectors: ConnectorRegistry) : Tool {
                     val name = str(args, "name") ?: "Ad"
                     "created ad id=" + meta.createAd(acct, adset, name, creative, paused = true)
                 }
-                "sync_leads" -> {
-                    val page = str(args, "page_id") ?: return ToolResult(false, "page_id required")
-                    // repo access via connectors is not available here; use sync service through meta only is insufficient -> report honestly
-                    "use marketing_meta_sync with sync_leads=true and page_id (leads persist to local DB)"
+                "duplicate_campaign" -> {
+                    val cid = str(args, "campaign_id") ?: return ToolResult(false, "campaign_id required")
+                    "duplicated campaign id=" + meta.duplicateCampaign(cid)
                 }
                 "pixel_diag" -> {
                     val pix = str(args, "pixel_id") ?: return ToolResult(false, "pixel_id required")

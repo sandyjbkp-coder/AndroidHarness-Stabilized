@@ -43,6 +43,7 @@ object CredentialImport {
         if (token.isNotBlank()) keys.putMetaAccessToken(token)
         if (appId.isNotBlank()) keys.putMetaAppId(appId)
         str("pageAccessToken").takeIf { it.isNotBlank() }?.let { keys.putMetaPageAccessToken(it) }
+        str("adAccountId").takeIf { it.isNotBlank() }?.let { keys.putMetaAdAccountId(it) }
         str("pixelId").takeIf { it.isNotBlank() }?.let { keys.putMetaPixelId(it) }
         str("pageId").takeIf { it.isNotBlank() }?.let { keys.putMetaPageId(it) }
 

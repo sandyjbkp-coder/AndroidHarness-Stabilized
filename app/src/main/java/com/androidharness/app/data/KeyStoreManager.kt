@@ -143,6 +143,9 @@ open class KeyStoreManager(context: Context) {
     fun putMetaPixelId(id: String) { prefs.edit().putString(KEY_META_PIXEL, id.trim()).apply() }
     fun metaPixelId(): String? = prefs.getString(KEY_META_PIXEL, null)?.trim()?.ifBlank { null }
     fun putMetaPageId(id: String) { prefs.edit().putString(KEY_META_PAGE, id.trim()).apply() }
+    fun putMetaAdAccountId(id: String) { prefs.edit().putString("meta_ad_account_id", id.trim()).apply() }
+    fun metaAdAccountId(): String = prefs.getString("meta_ad_account_id", null)?.trim().orEmpty()
+
     fun metaPageId(): String? = prefs.getString(KEY_META_PAGE, null)?.trim()?.ifBlank { null }
 
     fun removeMetaAppId() {
