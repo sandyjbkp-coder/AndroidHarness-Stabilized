@@ -68,10 +68,14 @@ class PythonAgentBridge(
     fun start(): Boolean {
         if (process != null) return true
         return try {
-            // Try each candidate python in order (direct exec first, su last).
-            // App-private files/linux/bin/python3 exists but execve returns
-            // EACCES under app SELinux on some devices, while the scratch
-            // prefix copy execs fine — so failure must fall through, not abort.
+            // Try each candidate python in order and — critically — verify
+            // the child actually stays alive. The Termux-style python3.14
+            // shim execs fine but dies instantly with
+            // "CANNOT LINK EXECUTABLE ... libandroid-support.so not found"
+            // when LD_LIBRARY_PATH does not include <prefix>/lib, which
+            // previously counted as a successful start. Candidates are
+            // launched with LD_LIBRARY_PATH/PYTHONHOME set from their own
+            // prefix, then probed with a short liveness wait.
             val candidates = buildList {
                 add(pythonBin)
                 addAll(pythonCandidates(context))
@@ -80,12 +84,13 @@ class PythonAgentBridge(
             var lastError: Exception? = null
             var started = false
             for (candidate in candidates) {
+                if (candidate != "python3" && !java.io.File(candidate).exists()) continue
                 try {
-                    val cmd = if (candidate == "python3" || java.io.File(candidate).exists()) {
-                        listOf(candidate, bridgeScript, agentRoot)
-                    } else continue
-                    Log.i(TAG, "starting bridge via $candidate: $cmd")
-                    startWith(cmd)
+                    Log.i(TAG, "starting bridge via $candidate")
+                    startWith(listOf(candidate, bridgeScript, agentRoot), candidate)
+                    Thread.sleep(600)
+                    val alive = process?.isAlive == true
+                    if (!alive) throw IllegalStateException("bridge exited immediately via $candidate")
                     started = true
                     break
                 } catch (e: Exception) {
@@ -95,9 +100,16 @@ class PythonAgentBridge(
                 }
             }
             if (!started) {
+                // su fallback with the same library environment, using the
+                // best resolved python (scratch prefix first).
+                val fallbackPy = pythonCandidates(context).firstOrNull { java.io.File(it).exists() } ?: pythonBin
                 try {
-                    Log.i(TAG, "starting bridge via su fallback")
-                    startWith(listOf("su", "-c", "$pythonBin $bridgeScript $agentRoot"))
+                    val libDir = java.io.File(fallbackPy).parentFile?.parentFile?.let { java.io.File(it, "lib").absolutePath } ?: ""
+                    val cmdline = "LD_LIBRARY_PATH=$libDir PYTHONHOME=${java.io.File(fallbackPy).parentFile?.parentFile?.absolutePath ?: ""} $fallbackPy $bridgeScript $agentRoot"
+                    Log.i(TAG, "starting bridge via su fallback: $fallbackPy")
+                    startWith(listOf("su", "-c", cmdline), fallbackPy)
+                    Thread.sleep(600)
+                    check(process?.isAlive == true) { "bridge exited immediately via su" }
                     started = true
                 } catch (e: Exception) {
                     lastError = e
@@ -112,8 +124,22 @@ class PythonAgentBridge(
         }
     }
 
-    private fun startWith(cmd: List<String>) {
-            process = Runtime.getRuntime().exec(cmd.toTypedArray())
+    private fun startWith(cmd: List<String>, pythonPath: String) {
+        // Derive <prefix>/lib from the python path so the Termux-style
+        // interpreter finds libpython/libandroid-support (the child dies
+        // at link time otherwise, before writing any bridge output).
+        val prefix = java.io.File(pythonPath).takeIf { it.isAbsolute }
+            ?.parentFile?.parentFile
+        val pb = ProcessBuilder(cmd).redirectErrorStream(false)
+        if (prefix != null) {
+            val env = pb.environment()
+            val libDir = java.io.File(prefix, "lib").absolutePath
+            val existing = env["LD_LIBRARY_PATH"].orEmpty()
+            env["LD_LIBRARY_PATH"] = if (existing.isEmpty()) libDir else "$libDir:$existing"
+            env["PYTHONHOME"] = prefix.absolutePath
+            env["PYTHONPATH"] = agentRoot
+        }
+        process = pb.start()
             writer = OutputStreamWriter(process!!.outputStream, "UTF-8")
             reader = BufferedReader(java.io.InputStreamReader(process!!.inputStream, "UTF-8"))
 
@@ -250,8 +276,14 @@ class PythonAgentBridge(
          * existing one for display defaults; [start] tries them all.
          */
         fun pythonCandidates(context: Context): List<String> = listOf(
-            "/data/local/tmp/androidharness/${context.packageName}/linux/bin/python3",
+            // The ci.debug package's own out-of-band prefix copy is the one
+            // proven exec-able from this app sandbox on device (EACCES-free,
+            // with LD_LIBRARY_PATH set by startWith) — try it explicitly
+            // before the app-private files/linux copy.
             "/data/local/tmp/androidharness/com.androidharness.app.ci.debug/linux/bin/python3",
+            "/data/local/tmp/androidharness/${context.packageName}/linux/bin/python3",
+            // KernelSU host app's prefix (readable when present on device).
+            "/data/data/com.androidharness.app.kernelsu/files/linux/bin/python3",
             java.io.File(context.filesDir, "linux/bin/python3").absolutePath,
             "python3",
         )
