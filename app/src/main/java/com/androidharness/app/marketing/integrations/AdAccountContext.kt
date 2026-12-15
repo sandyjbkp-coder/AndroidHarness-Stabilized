@@ -34,8 +34,26 @@ object AdAccountContext {
         }
     }
 
-    /** Fail-closed resolution: explicit > stored; never "first account". */
-    fun resolve(explicit: String?, stored: String?): String =
+    /**
+     * Phase 7 policy (fail-closed):
+     * 1. Explicit account in the command  -> use it.
+     * 2. Saved default ONLY when the user opted in ([useDefault] true).
+     * 3. Otherwise reject before any Meta API request. Never first-account.
+     * Existing installs keep their stored account id, but the opt-in flag
+     * defaults OFF so nothing silently enables saved-default behaviour.
+     */
+    fun resolve(explicit: String?, stored: String?, useDefault: Boolean = false): String {
+        normalize(explicit)?.let { return it }
+        if (useDefault) {
+            normalize(stored)?.let { return it }
+        }
+        throw AccountContextMissingException(
+            "No ad account selected. Pass ad_account_id explicitly, or enable 'Use saved default Meta Ad Account' in Settings → Marketing. Refusing to auto-select an account."
+        )
+    }
+
+    /** Back-compat shim (Phase 6 signature): explicit > stored. */
+    fun resolveLegacy(explicit: String?, stored: String?): String =
         normalize(explicit) ?: normalize(stored)
             ?: throw AccountContextMissingException(
                 "No ad account selected. Pass ad_account_id explicitly or store one via Settings → Marketing import. Refusing to auto-select an account."

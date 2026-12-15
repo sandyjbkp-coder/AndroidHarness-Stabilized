@@ -145,6 +145,9 @@ open class KeyStoreManager(context: Context) {
     fun putMetaPageId(id: String) { prefs.edit().putString(KEY_META_PAGE, id.trim()).apply() }
     fun putMetaAdAccountId(id: String) { prefs.edit().putString("meta_ad_account_id", id.trim()).apply() }
     fun metaAdAccountId(): String = prefs.getString("meta_ad_account_id", null)?.trim().orEmpty()
+    /** Phase 7: saved default is used ONLY when the user explicitly opted in. Default OFF. */
+    fun putUseSavedDefaultAccount(enabled: Boolean) { prefs.edit().putBoolean("meta_use_default_account", enabled).apply() }
+    fun useSavedDefaultAccount(): Boolean = prefs.getBoolean("meta_use_default_account", false)
 
     fun metaPageId(): String? = prefs.getString(KEY_META_PAGE, null)?.trim()?.ifBlank { null }
 

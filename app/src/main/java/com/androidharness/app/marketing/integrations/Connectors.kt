@@ -129,7 +129,7 @@ class MetaAdsConnector(
 
     /** Strict account lock: explicit arg > stored; missing/invalid fails closed. */
     private fun lockAccount(explicit: String?): String =
-        AdAccountContext.resolve(explicit, AdAccountContext.stored(keys))
+        AdAccountContext.resolve(explicit, AdAccountContext.stored(keys), keys.useSavedDefaultAccount())
 
     /** Verify an existing object belongs to [account] via API read (fail-closed). */
     private suspend fun requireObjectInAccount(objectId: String, account: String, kind: String) {
@@ -267,6 +267,7 @@ class MetaAdsConnector(
 
     fun storedPageId(): String = keys.metaPageId()?.trim().orEmpty()
     fun storedAccountId(): String = AdAccountContext.stored(keys).orEmpty()
+    fun storedUseDefault(): Boolean = keys.useSavedDefaultAccount()
 
     private fun requirePageToken(): String =
         keys.metaPageAccessToken()?.takeIf { it.isNotBlank() }

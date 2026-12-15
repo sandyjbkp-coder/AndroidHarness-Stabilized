@@ -38,6 +38,10 @@ internal fun MarketingSection(container: AppContainer) {
     var crmUrl by remember { mutableStateOf("") }
     var statusLine by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var accessibleAccounts by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selectedAccount by remember { mutableStateOf(keys.metaAdAccountId()) }
+    var useDefault by remember { mutableStateOf(keys.useSavedDefaultAccount()) }
+    var accountError by remember { mutableStateOf("") }
 
     fun refreshStatus() {
         statusLine = connectors.all().joinToString("\n") { c ->
@@ -69,6 +73,76 @@ internal fun MarketingSection(container: AppContainer) {
             singleLine = true, modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
         )
+        Text("Ad account selection", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        Text(
+            "Every Meta operation runs against ONE explicitly selected account. " +
+                "Without an explicit account (and the saved-default opt-in below) execution is rejected — no account is ever auto-selected.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (accountError.isNotEmpty()) {
+            Text(accountError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        Text(
+            if (selectedAccount.isBlank()) "Currently selected: none — commands without an explicit account will be rejected."
+            else "Currently selected: $selectedAccount" + if (useDefault) " (saved default: ON)" else " (saved default: OFF — explicit account required)",
+            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium,
+        )
+        OutlinedButton(
+            enabled = !busy,
+            onClick = {
+                busy = true
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val ids = connectors.meta.listAdAccounts()
+                            val details = ids.map { id ->
+                                val detail = runCatching { connectors.meta.accountDetail(id) }.getOrDefault(id)
+                                detail
+                            }
+                            details to ids
+                        }.getOrElse { e -> emptyList<String>() to listOf("List failed: ${e.message ?: e.javaClass.simpleName}") }
+                    }
+                    accessibleAccounts = result.second
+                    statusLine = result.first.joinToString("\n").ifBlank { result.second.joinToString("\n") }
+                    accountError = if (accessibleAccounts.isEmpty() && result.second.isEmpty()) "No accessible ad accounts returned." else ""
+                    busy = false
+                }
+            },
+        ) { Text("List accessible ad accounts") }
+        accessibleAccounts.forEach { acct ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(acct, style = MaterialTheme.typography.bodyMedium)
+                if (acct == selectedAccount) {
+                    Text("SELECTED", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                } else {
+                    TextButton(onClick = {
+                        keys.putMetaAdAccountId(acct)
+                        selectedAccount = acct
+                        accountError = ""
+                    }) { Text("Select") }
+                }
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Use saved default Meta Ad Account", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "OFF (default): commands must name an account explicitly. ON: the selected account above is used when a command omits it.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = useDefault,
+                onCheckedChange = { enabled ->
+                    useDefault = enabled
+                    keys.putUseSavedDefaultAccount(enabled)
+                },
+            )
+        }
+
         Text("Google Sheets / CRM", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
         OutlinedTextField(
             value = googleAccess, onValueChange = { googleAccess = it },

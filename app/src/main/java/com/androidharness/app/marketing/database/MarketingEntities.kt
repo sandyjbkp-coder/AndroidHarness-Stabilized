@@ -145,6 +145,7 @@ data class MarketingApproval(
     val reason: String = "",
     val status: String = "PENDING",       // PENDING|APPROVED|REJECTED|EXECUTED|FAILED
     val requestedBy: String = "agent",    // agent role or "user"
+    val boundAccountId: String? = null, // Phase 7: account locked at request time (act_...)
     val decidedAt: Long? = null,
     val executedAt: Long? = null,
     val resultNote: String = "",

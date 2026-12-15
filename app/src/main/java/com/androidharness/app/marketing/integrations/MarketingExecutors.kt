@@ -34,6 +34,29 @@ class MarketingApprovalExecutor(
     suspend fun executeApproved(): List<ExecResult> {
         val out = mutableListOf<ExecResult>()
         for (a in repo.approvedApprovals()) {
+            // Phase 7 binding check: approval account must match fresh policy resolution.
+            val bound = a.boundAccountId?.let { AdAccountContext.normalize(it) }
+            val current = runCatching {
+                AdAccountContext.resolve(null, registry.meta.storedAccountId(), registry.meta.storedUseDefault())
+            }.getOrNull()
+            if (bound != null && current != null && bound != current) {
+                val msg = "Cross-account rejection: approval #${a.rowId} bound to $bound, current context $current. No write performed."
+                repo.markApprovalExecuted(a.rowId, false, msg)
+                out += ExecResult(a.rowId, false, msg)
+                continue
+            }
+            if (bound == null) {
+                // Legacy row (pre-binding): require payload ad_account_id to match current, else reject.
+                val payloadAcct = runCatching {
+                    execJson.parseToJsonElement(a.payloadJson).jsonObject["ad_account_id"]?.jsonPrimitive?.content
+                }.getOrNull()?.let { AdAccountContext.normalize(it) }
+                if (payloadAcct != null && current != null && payloadAcct != current) {
+                    val msg = "Cross-account rejection (legacy payload): approval #${a.rowId} payload account $payloadAcct != current $current. No write performed."
+                    repo.markApprovalExecuted(a.rowId, false, msg)
+                    out += ExecResult(a.rowId, false, msg)
+                    continue
+                }
+            }
             val result = runCatching { executeOne(a.rowId, a.actionType, a.targetId, a.payloadJson) }
             out += result.fold(
                 onSuccess = { ExecResult(a.rowId, true, it) },
@@ -91,7 +114,7 @@ class MetaSyncService(
         if (diag.state != ConnectorState.CONNECTED) {
             return SyncReport(0, 0, 0, "Meta not connected: ${diag.detail}")
         }
-        val locked = AdAccountContext.resolve(explicitAccount, meta.storedAccountId())
+        val locked = AdAccountContext.resolve(explicitAccount, meta.storedAccountId(), meta.storedUseDefault())
         val accounts = listOf(locked).also { AdAccountContext.requireOwned(locked, meta.listAdAccounts(), "sync") }
         var campaigns = 0
         var insights = 0

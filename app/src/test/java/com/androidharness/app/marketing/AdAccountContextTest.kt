@@ -38,14 +38,19 @@ class AdAccountContextTest {
 
     @Test
     fun resolveFallsBackToStoredOnly() {
+        // Phase 7: storedfallback requires the opt-in default flag; without
+        // it, missing explicit account must reject (see SelectionPolicyTest).
         assertEquals(
             "act_1883619811828291",
-            AdAccountContext.resolve(null, "1883619811828291"),
+            AdAccountContext.resolve(null, "1883619811828291", useDefault = true),
         )
         assertEquals(
             "act_1883619811828291",
-            AdAccountContext.resolve("  ", "act_1883619811828291"),
+            AdAccountContext.resolve("  ", "act_1883619811828291", useDefault = true),
         )
+        assertThrows(AccountContextMissingException::class.java) {
+            AdAccountContext.resolve(null, "1883619811828291", useDefault = false)
+        }
     }
 
     @Test

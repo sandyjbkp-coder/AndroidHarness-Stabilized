@@ -152,10 +152,14 @@ class MarketingRepository(private val dao: MarketingDao) {
     suspend fun requestApproval(
         actionType: String, targetType: String, targetId: String,
         payloadJson: String, reason: String = "", requestedBy: String = "agent",
+        boundAccountId: String? = null,
     ): Long = dao.insertApproval(
         MarketingApproval(
             actionType = actionType, targetType = targetType, targetId = targetId,
             payloadJson = payloadJson, reason = reason, requestedBy = requestedBy,
+            boundAccountId = boundAccountId?.let {
+                com.androidharness.app.marketing.integrations.AdAccountContext.normalize(it)
+            },
             createdAt = System.currentTimeMillis(),
         )
     )

@@ -15,7 +15,7 @@ class AutomationWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val app = applicationContext as? HarnessApp ?: return Result.failure()
         try {
             setForeground(getForegroundInfo())
-            app.container.automation.execute(taskId, inputData.getBoolean("scheduled", false))
+            app.container.automation.execute(taskId, inputData.getBoolean("scheduled", false), inputData.getString(KEY_BOUND_ACCOUNT))
             return Result.success()
         } catch (e: CancellationException) {
             throw e
@@ -37,5 +37,5 @@ class AutomationWorker(context: Context, params: WorkerParameters) : CoroutineWo
             .build()
         return ForegroundInfo(id.hashCode(), notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     }
-    companion object { const val KEY_TASK_ID = "task_id" }
+    companion object { const val KEY_TASK_ID = "task_id"; const val KEY_BOUND_ACCOUNT = "bound_account_id" }
 }

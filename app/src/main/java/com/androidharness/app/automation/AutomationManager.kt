@@ -19,12 +19,21 @@ class AutomationManager(private val c: AppContainer) {
     private val work get() = WorkManager.getInstance(c.appContext)
     private val mutex = Mutex()
 
-    fun save(task: AutomationTask) {
-        require(task.title.isNotBlank() && task.prompt.isNotBlank())
-        require(task.hour in 0..23 && task.minute in 0..59)
-        require(!task.providerId.isNullOrBlank() && !task.model.isNullOrBlank()) {
+    fun save(incoming: AutomationTask) {
+        require(incoming.title.isNotBlank() && incoming.prompt.isNotBlank())
+        require(incoming.hour in 0..23 && incoming.minute in 0..59)
+        require(!incoming.providerId.isNullOrBlank() && !incoming.model.isNullOrBlank()) {
             "Choose a model for this automation."
         }
+        // Phase 7 job binding: capture the currently selected Meta account
+        // ONCE at create/edit time. The scheduled job carries this snapshot
+        // in its WorkManager input data and must never silently retarget
+        // if the user later changes the selected account.
+        val boundNow = com.androidharness.app.marketing.integrations.AdAccountContext
+            .normalize(c.marketingConnectors.meta.storedAccountId())
+        val task = if (incoming.boundAdAccountId == null && boundNow != null) {
+            incoming.copy(boundAdAccountId = boundNow)
+        } else incoming
         repository.save(task)
         val name = "automation-schedule-${task.id}"
         when {
@@ -35,7 +44,7 @@ class AutomationManager(private val c: AppContainer) {
                     PeriodicWorkRequestBuilder<AutomationWorker>(1, TimeUnit.HOURS)
                         .setNextScheduleTimeOverride(next)
                         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                        .setInputData(workDataOf(AutomationWorker.KEY_TASK_ID to task.id, "scheduled" to true))
+                        .setInputData(workDataOf(AutomationWorker.KEY_TASK_ID to task.id, "scheduled" to true, AutomationWorker.KEY_BOUND_ACCOUNT to (task.boundAdAccountId ?: "")))
                         .build())
             }
             task.enabled && task.schedule == AutomationSchedule.DAILY -> {
@@ -45,7 +54,7 @@ class AutomationManager(private val c: AppContainer) {
                     PeriodicWorkRequestBuilder<AutomationWorker>(24, TimeUnit.HOURS)
                         .setNextScheduleTimeOverride(next)
                         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                        .setInputData(workDataOf(AutomationWorker.KEY_TASK_ID to task.id, "scheduled" to true))
+                        .setInputData(workDataOf(AutomationWorker.KEY_TASK_ID to task.id, "scheduled" to true, AutomationWorker.KEY_BOUND_ACCOUNT to (task.boundAdAccountId ?: "")))
                         .build())
             }
             task.enabled && task.schedule == AutomationSchedule.ONCE -> {
@@ -56,7 +65,7 @@ class AutomationManager(private val c: AppContainer) {
                     OneTimeWorkRequestBuilder<AutomationWorker>()
                         .setInitialDelay((runAt - System.currentTimeMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
                         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                        .setInputData(workDataOf(AutomationWorker.KEY_TASK_ID to task.id, "scheduled" to true))
+                        .setInputData(workDataOf(AutomationWorker.KEY_TASK_ID to task.id, "scheduled" to true, AutomationWorker.KEY_BOUND_ACCOUNT to (task.boundAdAccountId ?: "")))
                         .build())
             }
             else -> {
@@ -72,7 +81,7 @@ class AutomationManager(private val c: AppContainer) {
         repository.save(task.copy(lastStatus = AutomationStatus.QUEUED, lastMessage = "Waiting for network and a worker"))
         work.enqueueUniqueWork("automation-run-$id", ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<AutomationWorker>()
-                .setInputData(workDataOf(AutomationWorker.KEY_TASK_ID to id))
+                .setInputData(workDataOf(AutomationWorker.KEY_TASK_ID to id, AutomationWorker.KEY_BOUND_ACCOUNT to (task.boundAdAccountId ?: "")))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build())
     }
@@ -88,9 +97,22 @@ class AutomationManager(private val c: AppContainer) {
 
     fun delete(id: String) { cancel(id); repository.delete(id) }
 
-    suspend fun execute(id: String, scheduled: Boolean = false) = mutex.withLock {
+    suspend fun execute(id: String, scheduled: Boolean = false, boundAccountFromJob: String? = null) = mutex.withLock {
         val task = repository.task(id) ?: return@withLock
         if (scheduled && !task.enabled) return@withLock
+        // Phase 7 job isolation: the account captured in WorkManager input
+        // data must match the task snapshot. Mismatch (stale job after
+        // rebind) fails closed instead of running against another account.
+        val jobBound = com.androidharness.app.marketing.integrations.AdAccountContext.normalize(boundAccountFromJob)
+        val taskBound = com.androidharness.app.marketing.integrations.AdAccountContext.normalize(task.boundAdAccountId)
+        if (jobBound != null && taskBound != null && jobBound != taskBound) {
+            repository.save(task.copy(
+                lastStatus = AutomationStatus.FAILED,
+                lastMessage = "Job account mismatch: job bound to $jobBound but task bound to $taskBound. Refusing to execute.",
+                lastRunAt = System.currentTimeMillis(),
+            ))
+            return@withLock
+        }
         val entry = AutomationHistoryEntry(taskId = id, title = task.title,
             providerId = task.providerId, model = task.model,
             startedAt = System.currentTimeMillis(), status = AutomationStatus.RUNNING)
@@ -156,13 +178,17 @@ class AutomationManager(private val c: AppContainer) {
                 }
                 com.androidharness.app.llm.HarnessProvider.pins = c.providers.harnessWires.first()
             }
+            // Phase 7: pin the bound account into the agent prompt so every
+            // Meta tool call in this background run resolves to the SAME
+            // account captured at scheduling time — never today's selection.
+            val boundLine = (taskBound ?: jobBound)?.let { "\n\nBOUND AD ACCOUNT: $it. Use ad_account_id=$it for every Meta tool call in this run. Do not switch accounts." } ?: ""
             sid = c.sessions.createSession(task.title, task.projectId)
             val session = requireNotNull(sid)
             var feedback = ""
             val attempts = if (task.checkCommand.isBlank()) 1 else task.maxAttempts.coerceIn(1, 20)
             for (attempt in 1..attempts) {
                 currentCoroutineContext().ensureActive()
-                c.runManager.startRun(session, task.prompt + feedback +
+                c.runManager.startRun(session, task.prompt + boundLine + feedback +
                     "\n\nWork autonomously toward this task. Run the actual checks and fix failures. " +
                     "Do not weaken tests to make them pass. Report evidence and any unresolved blockers.",
                     emptyList(), provider.copy(model = model), key, settings.permissionMode,

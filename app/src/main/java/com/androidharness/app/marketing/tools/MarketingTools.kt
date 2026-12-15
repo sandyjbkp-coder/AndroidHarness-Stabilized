@@ -278,7 +278,7 @@ class MarketingApprovalQueueTool(private val repo: MarketingRepository) : Tool {
     }
 }
 
-class MarketingRequestApprovalTool(private val repo: MarketingRepository) : Tool {
+class MarketingRequestApprovalTool(private val repo: MarketingRepository, private val connectors: ConnectorRegistry? = null) : Tool {
     override val name = "marketing_request_approval"
     override val description =
         "Request user approval for an external write action (PUBLISH_AD, SET_BUDGET, PAUSE_CAMPAIGN, UPDATE_RECORD, SEND_MESSAGE). Nothing executes without approval."
@@ -289,12 +289,24 @@ class MarketingRequestApprovalTool(private val repo: MarketingRepository) : Tool
             "target_id" to Schema.string("Target id"),
             "payload_json" to Schema.string("JSON describing the intended action"),
             "reason" to Schema.string("Why this action is requested"),
+            "ad_account_id" to Schema.string("Bound ad account (act_...). Required for Meta writes; approval will reject at execution if context differs."),
         ),
         required = listOf("action_type", "target_type", "target_id", "payload_json"),
     )
     override val isReadOnly = false
 
     override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        // Bind the resolved account at request time (explicit > opt-in default).
+        // Missing context rejects BEFORE any row is written.
+        val bound = try {
+            com.androidharness.app.marketing.integrations.AdAccountContext.resolve(
+                str(args, "ad_account_id"),
+                connectors?.meta?.storedAccountId(),
+                connectors?.meta?.storedUseDefault() ?: false,
+            )
+        } catch (e: Exception) {
+            return ToolResult(false, e.message ?: "account context missing — approval not created")
+        }
         val id = repo.requestApproval(
             actionType = str(args, "action_type") ?: throw ToolFailure("action_type required"),
             targetType = str(args, "target_type") ?: throw ToolFailure("target_type required"),
@@ -302,8 +314,9 @@ class MarketingRequestApprovalTool(private val repo: MarketingRepository) : Tool
             payloadJson = str(args, "payload_json") ?: throw ToolFailure("payload_json required"),
             reason = str(args, "reason") ?: "",
             requestedBy = "agent",
+            boundAccountId = bound,
         )
-        return ToolResult(true, "Approval requested (#$id). Awaiting user decision in Marketing → Approval Queue. Nothing has been executed.")
+        return ToolResult(true, "Approval requested (#$id) bound to account $bound. Awaiting user decision in Marketing \u2192 Approval Queue. Nothing has been executed.")
     }
 }
 
@@ -401,9 +414,7 @@ class MarketingMetaOpsTool(private val connectors: ConnectorRegistry) : Tool {
         // account; missing/invalid fails closed — never auto-selects.
         // list_pages is Page-scoped (no ad account) and exempt.
         val resolvedAcct = if (op == "list_pages") "" else try {
-            com.androidharness.app.marketing.integrations.AdAccountContext.resolve(
-                str(args, "ad_account_id"), connectors.meta.storedAccountId(),
-            )
+            com.androidharness.app.marketing.integrations.AdAccountContext.resolve(str(args, "ad_account_id"), connectors.meta.storedAccountId(), connectors.meta.storedUseDefault())
         } catch (e: Exception) {
             return ToolResult(false, e.message ?: "account context missing")
         }
@@ -521,7 +532,7 @@ fun marketingTools(repo: MarketingRepository, connectors: ConnectorRegistry): Li
     MarketingCreativeReviewTool(repo),
     MarketingGenerateReportTool(repo),
     MarketingApprovalQueueTool(repo),
-    MarketingRequestApprovalTool(repo),
+    MarketingRequestApprovalTool(repo, connectors),
     MarketingDecideApprovalTool(repo),
     MarketingKnowledgeSearchTool(repo),
     MarketingConnectorStatusTool(connectors),

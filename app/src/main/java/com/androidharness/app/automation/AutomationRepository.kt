@@ -36,6 +36,8 @@ data class AutomationTask(
     val lastStatus: AutomationStatus = AutomationStatus.IDLE,
     val lastSessionId: String? = null,
     val lastMessage: String? = null,
+    /** Phase 7: account captured at creation/scheduling; job never silently retargets. */
+    val boundAdAccountId: String? = null,
 )
 
 @Serializable
