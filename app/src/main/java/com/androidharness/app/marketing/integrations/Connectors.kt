@@ -257,22 +257,47 @@ class MetaAdsConnector(
 
     override suspend fun listFormLeads(formId: String, limit: Int): List<Map<String, String>> {
         val pt = requirePageToken()
-        val obj = http.getJson("$graphBaseUrl/$formId/leads?fields=id,created_time,field_data&limit=$limit&access_token=$pt")
-        val data = obj["data"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
-        return data.mapNotNull { el ->
-            val o = el as? JsonObject ?: return@mapNotNull null
-            val fd = o["field_data"] as? kotlinx.serialization.json.JsonArray ?: return@mapNotNull null
-            val map = mutableMapOf<String, String>()
-            for (f in fd) {
-                val fo = f as? JsonObject ?: continue
-                val name = fo["name"]?.jsonPrimitive?.content ?: continue
-                val vals = fo["values"] as? kotlinx.serialization.json.JsonArray
-                map[name] = vals?.firstOrNull()?.jsonPrimitive?.content ?: ""
+        // Cursor pagination (Phase 4): Meta returns paging.next; the old
+        // single-request version silently truncated large forms at `limit`
+        // (e.g. 54-lead form stored only 25). Follow next until exhausted
+        // (hard cap 50 pages ≈ 1250 leads), dedupe by lead id, and retry
+        // transient HTTP errors once per page. The [limit] parameter is
+        // kept for API compatibility as the per-page size.
+        val perPage = limit.coerceIn(1, 100)
+        val out = mutableListOf<Map<String, String>>()
+        val seen = mutableSetOf<String>()
+        var url: String? = "$graphBaseUrl/$formId/leads?fields=id,created_time,field_data&limit=$perPage&access_token=$pt"
+        var guard = 0
+        while (url != null && guard++ < 50) {
+            val obj = runCatching { http.getJson(url!!) }
+                .recoverCatching { Thread.sleep(800); http.getJson(url!!) }
+                .getOrElse { e ->
+                    android.util.Log.w("MetaLeads", "page fetch failed form=$formId page=$guard: ${e.message}")
+                    null
+                } ?: break
+            val data = obj["data"] as? kotlinx.serialization.json.JsonArray ?: break
+            for (el in data) {
+                val o = el as? JsonObject ?: continue
+                val leadId = o["id"]?.jsonPrimitive?.content ?: continue
+                if (!seen.add(leadId)) continue
+                val fd = o["field_data"] as? kotlinx.serialization.json.JsonArray
+                val map = mutableMapOf<String, String>()
+                if (fd != null) {
+                    for (f in fd) {
+                        val fo = f as? JsonObject ?: continue
+                        val name = fo["name"]?.jsonPrimitive?.content ?: continue
+                        val vals = fo["values"] as? kotlinx.serialization.json.JsonArray
+                        map[name] = vals?.firstOrNull()?.jsonPrimitive?.content ?: ""
+                    }
+                }
+                map["__lead_id"] = leadId
+                map["__created_time"] = o["created_time"]?.jsonPrimitive?.content ?: ""
+                out += map
             }
-            map["__lead_id"] = o["id"]?.jsonPrimitive?.content ?: ""
-            map["__created_time"] = o["created_time"]?.jsonPrimitive?.content ?: ""
-            map
+            val paging = obj["paging"] as? JsonObject
+            url = (paging?.get("next")?.jsonPrimitive?.content)?.takeIf { it.isNotBlank() }
         }
+        return out
     }
 
     override suspend fun pixelDiagnostics(pixelId: String): String {

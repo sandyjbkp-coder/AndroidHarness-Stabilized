@@ -189,7 +189,18 @@ fun ChatScreen(
         viewModel.container.pendingShare.filterNotNull().collect { share ->
             viewModel.container.pendingShare.value = null
             if (!share.text.isNullOrBlank()) {
-                setComposerText(if (composerText.isBlank()) share.text else "$composerText\n\n${share.text}")
+                // Automation bridge (Phase 4): a share intent carrying the
+                // marker "[AH-AUTO]" is dispatched straight through the real
+                // ChatViewModel.send() path (same dispatcher the composer
+                // uses) instead of only pre-filling the composer. This lets
+                // scheduled/headless drivers run natural-language commands
+                // without fragile UI taps. Marker is stripped before send.
+                val autoText = share.text.removePrefix("[AH-AUTO]").trim()
+                if (share.text.startsWith("[AH-AUTO]") && autoText.isNotEmpty()) {
+                    viewModel.send(autoText)
+                } else {
+                    setComposerText(if (composerText.isBlank()) share.text else "$composerText\n\n${share.text}")
+                }
             }
             if (share.stream != null && share.mime.startsWith("image/")) {
                 viewModel.attachImage(share.stream)
