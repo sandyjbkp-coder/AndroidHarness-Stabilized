@@ -94,6 +94,7 @@ override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
         flowOf(leads.filter { includeDemo || !it.isDemo }.sortedByDescending { it.createdAt }.take(limit))
     override suspend fun lead(rowId: Long) = leads.firstOrNull { it.rowId == rowId }
     override suspend fun leadByExternal(externalId: String): MarketingLead? = null
+    override suspend fun setLeadAttribution(externalId: String, campaignId: String?, notes: String) {}
     override suspend fun leadsForCampaign(campaignId: String) = leads.filter { it.campaignId == campaignId }
     override suspend fun searchLeads(q: String, includeDemo: Boolean, limit: Int) =
         leads.filter { (includeDemo || !it.isDemo) && (it.name.contains(q, true) || it.phone.contains(q) || it.email.contains(q, true)) }.take(limit)

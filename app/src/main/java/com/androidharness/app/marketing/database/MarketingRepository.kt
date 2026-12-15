@@ -61,9 +61,23 @@ class MarketingRepository(private val dao: MarketingDao) {
     suspend fun upsertMetrics(m: List<MarketingMetric>) = dao.upsertMetrics(m)
 
     /** Aggregate spend/conversions over a campaign's stored metrics (real+demo merged only if asked). */
+    /** Daily rows only (date == dateStop), oldest first — for trend charts. */
+    suspend fun dailyMetrics(campaignId: String, includeDemo: Boolean = false): List<MarketingMetric> =
+        dao.metricsFor(campaignId, 3650)
+            .filter { it.date == it.dateStop }
+            .filter { includeDemo || !it.isDemo }
+            .sortedBy { it.date }
+
     suspend fun totals(campaignId: String, includeDemo: Boolean): Totals {
         val all = dao.metricsFor(campaignId, 3650)
-        val rows = if (includeDemo) all else all.filter { !it.isDemo }
+        // Phase 9.1 Fix 1: window-level totals use rolling-window rows ONLY
+        // (date != dateStop). Daily rows (date == dateStop) are history for
+        // trends and must never be summed into the same window totals
+        // (previously spend/leads were exactly 2x: 12791.94 vs true 6395.97).
+        val windowRows = all.filter { it.date != it.dateStop }
+        val rows = (if (windowRows.isNotEmpty()) windowRows else all.filter { it.date == it.dateStop && it.dateStop == all.maxOfOrNull { r -> r.dateStop } }).let {
+            if (includeDemo) it else it.filter { r -> !r.isDemo }
+        }
         return Totals(
             impressions = rows.sumOf { it.impressions ?: 0 },
             clicks = rows.sumOf { it.clicks ?: 0 },
@@ -95,6 +109,7 @@ class MarketingRepository(private val dao: MarketingDao) {
 
     suspend fun lead(rowId: Long): MarketingLead? = dao.lead(rowId)
     suspend fun leadByExternal(externalId: String): MarketingLead? = dao.leadByExternal(externalId)
+    suspend fun setLeadAttribution(externalId: String, campaignId: String?, notes: String) = dao.setLeadAttribution(externalId, campaignId, notes)
     suspend fun leadsForCampaign(campaignId: String): List<MarketingLead> = dao.leadsForCampaign(campaignId)
     suspend fun searchLeads(q: String, includeDemo: Boolean = false): List<MarketingLead> =
         dao.searchLeads(q.trim(), includeDemo)

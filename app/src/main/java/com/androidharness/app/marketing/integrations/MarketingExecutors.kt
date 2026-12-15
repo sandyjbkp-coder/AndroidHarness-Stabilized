@@ -223,14 +223,26 @@ class MetaSyncService(
                 seen++
                 val extId = lead["__lead_id"].orEmpty()
                 if (extId.isBlank()) continue
-                if (repo.leadByExternal(extId) != null) continue
+                val existing = repo.leadByExternal(extId)
+                if (existing != null) {
+                    // Backfill verified attribution once (idempotent): only fill blanks.
+                    val camp = lead["__campaign_id"].orEmpty()
+                    if (camp.isNotBlank() && existing.campaignId.isNullOrBlank()) {
+                        val notes = "form=$formId created=${lead["__created_time"]} ad=${lead["__ad_id"].orEmpty()} adset=${lead["__adset_id"].orEmpty()} campaign=$camp"
+                        repo.setLeadAttribution(extId, "meta-$camp", notes)
+                    }
+                    continue
+                }
                 val name = lead["full_name"] ?: lead["name"] ?: ""
                 val email = lead["email_address"] ?: lead["email"] ?: ""
                 val phone = lead["phone_number"] ?: lead["phone"] ?: ""
                 repo.addLead(
                     name = name.ifBlank { email.substringBefore('@') },
                     phone = phone, email = email, source = "meta_ads",
-                    notes = "form=$formId created=${lead["__created_time"]}",
+                    // Phase 9.1 Fix 4: verified IDs from the lead payload (ad/adset/campaign)
+                    // ride in notes suffix; campaignId column carries meta-<campaign_id>.
+                    notes = "form=$formId created=${lead["__created_time"]} ad=${lead["__ad_id"].orEmpty()} adset=${lead["__adset_id"].orEmpty()} campaign=${lead["__campaign_id"].orEmpty()}",
+                    campaignId = lead["__campaign_id"]?.takeIf { it.isNotBlank() }?.let { "meta-$it" },
                     externalId = extId,
                 )
                 added++

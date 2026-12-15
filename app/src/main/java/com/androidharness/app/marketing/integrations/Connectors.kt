@@ -275,6 +275,18 @@ class MetaAdsConnector(
         keys.metaPageAccessToken()?.takeIf { it.isNotBlank() }
             ?: throw ConnectorNotConnectedException(id, "no Page access token stored (Settings \u2192 Marketing import)")
 
+    /** id->name map for form performance labels (names only; no PII). */
+    suspend fun listLeadFormNames(pageId: String): Map<String, String> {
+        val pt = requirePageToken()
+        val obj = http.getJson("$graphBaseUrl/$pageId/leadgen_forms?fields=id,name&limit=100&access_token=$pt")
+        val data = obj["data"] as? kotlinx.serialization.json.JsonArray ?: return emptyMap()
+        return data.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val id = o["id"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            id to (o["name"]?.jsonPrimitive?.content ?: id)
+        }.toMap()
+    }
+
     override suspend fun listLeadForms(pageId: String): List<String> {
         val pt = requirePageToken()
         val obj = http.getJson("$graphBaseUrl/$pageId/leadgen_forms?fields=id,name,status,leads_count&access_token=$pt")
@@ -318,6 +330,9 @@ class MetaAdsConnector(
                 }
                 map["__lead_id"] = leadId
                 map["__created_time"] = o["created_time"]?.jsonPrimitive?.content ?: ""
+                map["__ad_id"] = o["ad_id"]?.jsonPrimitive?.content ?: ""
+                map["__adset_id"] = o["adset_id"]?.jsonPrimitive?.content ?: ""
+                map["__campaign_id"] = o["campaign_id"]?.jsonPrimitive?.content ?: ""
                 out += map
             }
             val paging = obj["paging"] as? JsonObject
@@ -859,6 +874,7 @@ override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
     override fun leadsFlow(includeDemo: Boolean, limit: Int) = kotlinx.coroutines.flow.flowOf(emptyList<com.androidharness.app.marketing.database.MarketingLead>())
     override suspend fun lead(rowId: Long) = null
     override suspend fun leadByExternal(externalId: String) = null
+    override suspend fun setLeadAttribution(externalId: String, campaignId: String?, notes: String) {}
     override suspend fun leadsForCampaign(campaignId: String) = emptyList<com.androidharness.app.marketing.database.MarketingLead>()
     override suspend fun searchLeads(q: String, includeDemo: Boolean, limit: Int) = emptyList<com.androidharness.app.marketing.database.MarketingLead>()
     override suspend fun insertLead(l: com.androidharness.app.marketing.database.MarketingLead) = 0L

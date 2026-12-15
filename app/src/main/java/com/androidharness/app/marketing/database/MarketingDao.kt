@@ -84,6 +84,9 @@ interface MarketingDao {
     @Query("SELECT * FROM marketing_leads WHERE externalId = :externalId LIMIT 1")
     suspend fun leadByExternal(externalId: String): MarketingLead?
 
+    @Query("UPDATE marketing_leads SET campaignId = :campaignId, notes = :notes WHERE externalId = :externalId")
+    suspend fun setLeadAttribution(externalId: String, campaignId: String?, notes: String)
+
     @Query("SELECT * FROM marketing_leads WHERE campaignId = :campaignId ORDER BY createdAt DESC")
     suspend fun leadsForCampaign(campaignId: String): List<MarketingLead>
 

@@ -271,28 +271,40 @@ class MarketingAgentEngine(
             val now = System.currentTimeMillis()
             var scored = 0
             var hot = 0
+            var warm = 0
+            var insufficient = 0
             for (lead in leads) {
-                val (score, reasons) = scoreLead(lead)
+                val (rawScore, reasons) = scoreLead(lead)
+                // Phase 9.1: leads with NO intent evidence (status=new, no
+                // intent notes) are INSUFFICIENT_DATA even if contactable —
+                // completeness alone must never label a lead HOT.
+                val hasIntentEvidence = lead.status.lowercase(Locale.ROOT) in setOf("qualified", "enrolled", "contacted") ||
+                    (!lead.notes.contains("form=") && lead.notes.trim().length >= 10)
+                val score = if (hasIntentEvidence) rawScore else INSUFFICIENT_DATA_SCORE
                 repo.setLeadQuality(lead.rowId, score)
                 scored++
-                if (score >= 70) {
-                    hot++
-                    repo.addRecommendation(
-                        MarketingRecommendation(
-                            agent = agent, campaignId = lead.campaignId,
-                            title = "Hot lead: ${lead.name.ifBlank { "unnamed" }}",
-                            body = reasons.joinToString("; ") + " (score $score/100). Prioritise callback today.",
-                            severity = "ACTION", confidence = 0.9, source = "rules",
-                            isDemo = lead.isDemo, createdAt = now,
+                when (classifyLead(score, lead)) {
+                    "HOT" -> {
+                        hot++
+                        repo.addRecommendation(
+                            MarketingRecommendation(
+                                agent = agent, campaignId = lead.campaignId,
+                                title = "Hot lead: ${lead.name.ifBlank { "unnamed" }}",
+                                body = reasons.joinToString("; ") + " (score $score/100). Prioritise callback today.",
+                                severity = "ACTION", confidence = 0.9, source = "rules",
+                                isDemo = lead.isDemo, createdAt = now,
+                            )
                         )
-                    )
+                    }
+                    "WARM" -> warm++
+                    "INSUFFICIENT_DATA" -> insufficient++
                 }
             }
             val (narration, attempted) = narrate(
                 MarketingModelRouter.Capability.MARKETING_ANALYSIS,
-                "Summarize lead follow-up priorities for $scored leads ($hot hot)."
+                "Summarize lead follow-up priorities for $scored leads ($hot hot, $warm warm, $insufficient insufficient-data)."
             )
-            val msg = "Scored $scored leads; $hot hot (>=70)."
+            val msg = "Scored $scored leads; $hot hot (>=70), $warm warm (40-69), $insufficient insufficient-data (no intent evidence)."
             log(agent, true, msg, hot)
             AgentOutput(agent, msg, emptyList(), narration, attempted)
         } catch (e: Exception) {
@@ -302,32 +314,64 @@ class MarketingAgentEngine(
     }
 
     /** Deterministic lead score 0..100. Pure function — unit-tested. */
+    /**
+     * Phase 9.1 Fix 2: recalibrated lead scoring.
+     *
+     * Completeness (name/phone/email present) is CONTACTABILITY, not intent:
+     * it contributes at most 20 points so a complete-but-unqualified lead
+     * cannot reach HOT (>=70) on completeness alone. Qualification signals
+     * (explicit status qualified/enrolled/contacted, detailed notes) carry
+     * the intent weight. Missing fields are neutral (never negative intent);
+     * only malformed values (bad email shape, too-short phone) subtract.
+     *
+     * Returns score in 0..100 plus reasons. Callers must treat
+     * [INSUFFICIENT_DATA_SCORE] as "not classifiable" rather than cold.
+     */
     fun scoreLead(lead: MarketingLead): Pair<Int, List<String>> {
-        var score = 0
+        var completeness = 0
         val reasons = mutableListOf<String>()
-        if (lead.phone.isNotBlank()) { score += 30; reasons += "phone present" }
-        if (lead.email.isNotBlank()) { score += 20; reasons += "email present" }
-        if (lead.name.isNotBlank()) { score += 10; reasons += "name present" }
-        if (lead.city.isNotBlank()) { score += 5; reasons += "city known" }
-        val notesLen = lead.notes.trim().length
-        if (notesLen >= 40) { score += 15; reasons += "detailed notes" }
-        else if (notesLen >= 10) { score += 8; reasons += "some notes" }
+        if (lead.phone.isNotBlank()) { completeness += 10; reasons += "phone present (+10 contactability)" }
+        if (lead.email.isNotBlank()) { completeness += 6; reasons += "email present (+6 contactability)" }
+        if (lead.name.isNotBlank()) { completeness += 4; reasons += "name present (+4 contactability)" }
+        if (lead.city.isNotBlank()) { completeness += 5; reasons += "city known (+5)" }
+        if (completeness > 20) completeness = 20
+
+        var intent = 0
         when (lead.status.lowercase(Locale.ROOT)) {
-            "qualified" -> { score += 20; reasons += "already qualified" }
-            "contacted" -> { score += 10; reasons += "contacted once" }
-            "enrolled" -> { score += 20; reasons += "enrolled" }
-            "lost" -> score -= 30
+            "qualified" -> { intent += 40; reasons += "status=qualified (+40 intent)" }
+            "enrolled" -> { intent += 40; reasons += "status=enrolled (+40 intent)" }
+            "contacted" -> { intent += 20; reasons += "status=contacted (+20 intent)" }
+            "lost" -> intent -= 30
+            "new" -> reasons += "status=new (no intent evidence yet)"
+            else -> reasons += "status=${lead.status} (no intent evidence)"
         }
-        if (lead.source == "meta_ads") { score += 5; reasons += "paid source" }
-        if (lead.email.contains("@") && !lead.email.contains(" ")) { /* valid-ish */ }
-        else if (lead.email.isNotBlank()) { score -= 10; reasons += "email looks invalid" }
+        val notesLen = lead.notes.trim().length
+        // Notes are sync metadata ("form=... created=..."), not lead intent text.
+        val hasIntentText = !lead.notes.contains("form=") && notesLen >= 40
+        if (hasIntentText) { intent += 15; reasons += "detailed notes (+15 intent)" }
+        else if (!lead.notes.contains("form=") && notesLen >= 10) { intent += 5; reasons += "some notes (+5)" }
+
+        var score = completeness + intent
+        if (lead.source == "meta_ads") { score += 5; reasons += "paid source (+5)" }
+        if (lead.email.isNotBlank() && !(lead.email.contains("@") && !lead.email.contains(" "))) {
+            score -= 10; reasons += "email looks invalid (-10)"
+        }
         val phoneDigits = lead.phone.filter { it.isDigit() }
-        if (lead.phone.isNotBlank() && phoneDigits.length < 7) { score -= 10; reasons += "phone looks short" }
-        // recency bonus: leads < 7 days old get +10
+        if (lead.phone.isNotBlank() && phoneDigits.length < 7) { score -= 10; reasons += "phone looks short (-10)" }
         val ageDays = (System.currentTimeMillis() - lead.createdAt) / 86_400_000L
-        if (lead.createdAt > 0 && ageDays in 0..6) { score += 10; reasons += "fresh lead" }
+        if (lead.createdAt > 0 && ageDays in 0..6) { score += 5; reasons += "fresh lead (+5)" }
         return score.coerceIn(0, 100) to reasons
     }
+
+    /** -1 sentinel: not enough evidence to classify (see classifyLead). */
+    fun classifyLead(score: Int, lead: MarketingLead): String = when {
+        score < 0 -> "INSUFFICIENT_DATA"
+        score >= 70 -> "HOT"
+        score >= 40 -> "WARM"
+        score >= 20 -> "COLD"
+        else -> "UNQUALIFIED"
+    }
+
 
     // ------------------------------------------------------------------
     // 5. Marketing Reporter
@@ -381,7 +425,7 @@ class MarketingAgentEngine(
 
     private fun Double.format2(): String = String.format(Locale.US, "%.2f", this)
 
-    companion object {
+    companion object { const val INSUFFICIENT_DATA_SCORE = -1
         /** ASCII-fold + lowercase for keyword matching (SEO/KB helpers). */
         fun normalize(s: String): String =
             Normalizer.normalize(s, Normalizer.Form.NFD)

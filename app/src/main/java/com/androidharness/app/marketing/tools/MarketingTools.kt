@@ -561,6 +561,67 @@ class MarketingMetaOpsTool(private val connectors: ConnectorRegistry) : Tool {
     }
 }
 
+class MarketingFormPerformanceTool(
+    private val repo: MarketingRepository,
+    private val connectors: ConnectorRegistry,
+) : Tool {
+    override val name = "marketing_form_performance"
+    override val description = "Per-form lead aggregation from stored leads: form id, lead count, date range, distinct ids. Unknown/unmapped bucket included. Optional spend-per-form only when campaign attribution is verified (never fabricated). Counts only."
+    override val parametersSchema = Schema.obj(mapOf(
+        "ad_account_id" to Schema.string("Locked ad account act_..."),
+        "page_id" to Schema.string("Page id (lead scope; defaults to stored)"),
+        "include_demo" to Schema.boolean("Include demo leads (default false)"),
+    ))
+    override val isReadOnly = true
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val acct = try {
+            com.androidharness.app.marketing.integrations.AdAccountContext.resolve(
+                str(args, "ad_account_id"), connectors.meta.storedAccountId(), connectors.meta.storedUseDefault(),
+            )
+        } catch (e: Exception) {
+            return ToolResult(false, e.message ?: "account context missing")
+        }
+        val page = str(args, "page_id") ?: connectors.meta.storedPageId()
+        val includeDemo = bool(args, "include_demo")
+        return try {
+            val leads = firstSnapshot(repo.leads(includeDemo, 10000)) ?: emptyList()
+            // Form id lives in sync notes ("form=<id> created=..."); missing -> UNKNOWN bucket.
+            fun formIdOf(notes: String): String {
+                val m = Regex("form=([0-9]+)").find(notes)
+                return m?.groupValues?.get(1) ?: "UNKNOWN"
+            }
+            val byForm = leads.groupBy { formIdOf(it.notes) }
+            val formNames: Map<String, String> = if (page.isBlank()) emptyMap() else runCatching {
+                connectors.meta.listLeadFormNames(page)
+            }.getOrDefault(emptyMap())
+            data class Row(val formId: String, val count: Int, val minDate: String?, val maxDate: String?, val attributed: Int)
+            val rows = byForm.entries.map { (fid, ls) ->
+                val dates = ls.mapNotNull { l ->
+                    Regex("created=([0-9T:+\\-]+)").find(l.notes)?.groupValues?.get(1)
+                }
+                Row(
+                    formId = fid, count = ls.size,
+                    minDate = dates.minOrNull(), maxDate = dates.maxOrNull(),
+                    attributed = ls.count { !it.campaignId.isNullOrBlank() },
+                )
+            }.sortedByDescending { it.count }
+            val total = leads.size
+            val distinct = leads.mapNotNull { it.externalId?.takeIf { e -> e.isNotBlank() } }.toSet().size
+            val sb = StringBuilder()
+            sb.appendLine("Form performance — account $acct page=${page.ifBlank { "n/a" }}")
+            sb.appendLine("Totals: stored_leads=$total distinct_external=$distinct forms=${rows.size} (incl UNKNOWN=${byForm["UNKNOWN"]?.size ?: 0})")
+            sb.appendLine("Note: form NAMES come from Meta listLeadForms ids when available; spend-per-form is UNAVAILABLE (leads carry no verified campaign spend join).")
+            for (r in rows) {
+                sb.appendLine("- form=${r.formId} name=${formNames[r.formId] ?: "n/a"} leads=${r.count} range=${r.minDate ?: "n/a"}..${r.maxDate ?: "n/a"} campaign_attributed=${r.attributed}")
+            }
+            ToolResult(true, sb.toString().trim())
+        } catch (e: Exception) {
+            ToolResult(false, "Form performance failed: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+}
+
 class MarketingMetaSyncTool(
     private val repo: MarketingRepository,
     private val connectors: ConnectorRegistry,
@@ -630,5 +691,6 @@ fun marketingTools(repo: MarketingRepository, connectors: ConnectorRegistry): Li
     MarketingMetaSyncTool(repo, connectors),
     MarketingExecuteApprovalsTool(repo, connectors),
     MarketingIntelligenceTool(repo, connectors),
+    MarketingFormPerformanceTool(repo, connectors),
     MarketingMetaOpsTool(connectors),
 )
