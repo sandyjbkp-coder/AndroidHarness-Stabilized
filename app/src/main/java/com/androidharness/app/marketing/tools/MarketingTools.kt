@@ -565,6 +565,41 @@ class MarketingFormPerformanceTool(
     private val repo: MarketingRepository,
     private val connectors: ConnectorRegistry,
 ) : Tool {
+    /** One per-form aggregate row (Phase 9.1 Fix 3). Counts only — no PII. */
+    data class FormRow(
+        val formId: String,
+        val formName: String = "n/a",
+        val count: Int,
+        val minDate: String? = null,
+        val maxDate: String? = null,
+        val attributed: Int = 0,
+        val syncStatus: String = "stored",
+    )
+
+    companion object {
+        fun aggregateLeads(leads: List<com.androidharness.app.marketing.database.MarketingLead>): List<FormRow> {
+            val seenExt = mutableSetOf<String>()
+            val deduped = leads.filter { l ->
+                val ext = l.externalId?.takeIf { it.isNotBlank() }
+                if (ext == null) true else seenExt.add(ext)
+            }
+            fun formIdOf(notes: String): String =
+                Regex("form=([0-9]+)").find(notes)?.groupValues?.get(1) ?: "UNKNOWN"
+            return deduped.groupBy { formIdOf(it.notes) }.entries.map { (fid, ls) ->
+                val dates = ls.mapNotNull { l -> Regex("created=([0-9T:+\\-]+)").find(l.notes)?.groupValues?.get(1) }
+                FormRow(
+                    formId = fid, count = ls.size,
+                    minDate = dates.minOrNull(), maxDate = dates.maxOrNull(),
+                    attributed = ls.count { !it.campaignId.isNullOrBlank() },
+                    syncStatus = "stored",
+                )
+            }.sortedByDescending { it.count }
+        }
+
+        suspend fun aggregate(repo: MarketingRepository, includeDemo: Boolean = false): List<FormRow> =
+            aggregateLeads(firstSnapshot(repo.leads(includeDemo, 10000)) ?: emptyList())
+    }
+
     override val name = "marketing_form_performance"
     override val description = "Per-form lead aggregation from stored leads: form id, lead count, date range, distinct ids. Unknown/unmapped bucket included. Optional spend-per-form only when campaign attribution is verified (never fabricated). Counts only."
     override val parametersSchema = Schema.obj(mapOf(
@@ -586,35 +621,25 @@ class MarketingFormPerformanceTool(
         val includeDemo = bool(args, "include_demo")
         return try {
             val leads = firstSnapshot(repo.leads(includeDemo, 10000)) ?: emptyList()
-            // Form id lives in sync notes ("form=<id> created=..."); missing -> UNKNOWN bucket.
-            fun formIdOf(notes: String): String {
-                val m = Regex("form=([0-9]+)").find(notes)
-                return m?.groupValues?.get(1) ?: "UNKNOWN"
-            }
-            val byForm = leads.groupBy { formIdOf(it.notes) }
+            val formRows = aggregateLeads(leads)
             val formNames: Map<String, String> = if (page.isBlank()) emptyMap() else runCatching {
                 connectors.meta.listLeadFormNames(page)
             }.getOrDefault(emptyMap())
-            data class Row(val formId: String, val count: Int, val minDate: String?, val maxDate: String?, val attributed: Int)
-            val rows = byForm.entries.map { (fid, ls) ->
-                val dates = ls.mapNotNull { l ->
-                    Regex("created=([0-9T:+\\-]+)").find(l.notes)?.groupValues?.get(1)
-                }
-                Row(
-                    formId = fid, count = ls.size,
-                    minDate = dates.minOrNull(), maxDate = dates.maxOrNull(),
-                    attributed = ls.count { !it.campaignId.isNullOrBlank() },
-                )
-            }.sortedByDescending { it.count }
+            val rows = formRows.map { r -> r.copy(formName = formNames[r.formId] ?: "n/a") }
             val total = leads.size
             val distinct = leads.mapNotNull { it.externalId?.takeIf { e -> e.isNotBlank() } }.toSet().size
+            val attributedTotal = rows.sumOf { it.attributed }
             val sb = StringBuilder()
-            sb.appendLine("Form performance — account $acct page=${page.ifBlank { "n/a" }}")
-            sb.appendLine("Totals: stored_leads=$total distinct_external=$distinct forms=${rows.size} (incl UNKNOWN=${byForm["UNKNOWN"]?.size ?: 0})")
+            sb.appendLine("Form performance \u2014 account $acct page=${page.ifBlank { "n/a" }}")
+            sb.appendLine("Totals: stored_leads=$total distinct_external=$distinct forms=${rows.size} (incl UNKNOWN=${rows.firstOrNull { it.formId == "UNKNOWN" }?.count ?: 0})")
+            sb.appendLine("Attribution: ${if (attributedTotal > 0) "campaign_attributed=$attributedTotal/$distinct" else "UNAVAILABLE (no ad/adset/campaign ids in lead payload)"}")
             sb.appendLine("Note: form NAMES come from Meta listLeadForms ids when available; spend-per-form is UNAVAILABLE (leads carry no verified campaign spend join).")
             for (r in rows) {
-                sb.appendLine("- form=${r.formId} name=${formNames[r.formId] ?: "n/a"} leads=${r.count} range=${r.minDate ?: "n/a"}..${r.maxDate ?: "n/a"} campaign_attributed=${r.attributed}")
+                sb.appendLine("- form=${r.formId} name=${r.formName} leads=${r.count} range=${r.minDate ?: "n/a"}..${r.maxDate ?: "n/a"} sync_status=${r.syncStatus} campaign_attributed=${r.attributed}")
             }
+            val sumCounts = rows.sumOf { it.count }
+            val reconciles = sumCounts == distinct || sumCounts == total
+            sb.appendLine("Reconciliation: sum(form_counts)=$sumCounts vs distinct_external=$distinct \u2014 ${if (reconciles) "RECONCILED" else "MISMATCH (investigate)"}")
             ToolResult(true, sb.toString().trim())
         } catch (e: Exception) {
             ToolResult(false, "Form performance failed: ${e.message ?: e.javaClass.simpleName}")

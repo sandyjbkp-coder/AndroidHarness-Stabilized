@@ -179,7 +179,13 @@ class MarketingDashboardViewModel(
         if (id != null) {
             val lead = repo.lead(id)
             if (lead != null) {
-                val (score, _) = engine.scoreLead(lead)
+                // Phase 9.1 Fix 2: apply the same intent-evidence gate as
+                // runLeadIntelligence — completeness alone must not label a
+                // manual lead HOT; no-evidence leads are INSUFFICIENT_DATA.
+                val (rawScore, _) = engine.scoreLead(lead)
+                val hasIntentEvidence = lead.status.lowercase(java.util.Locale.ROOT) in setOf("qualified", "enrolled", "contacted") ||
+                    (!lead.notes.contains("form=") && lead.notes.trim().length >= 10)
+                val score = if (hasIntentEvidence) rawScore else MarketingAgentEngine.INSUFFICIENT_DATA_SCORE
                 repo.setLeadQuality(id, score)
             }
         }

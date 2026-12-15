@@ -383,7 +383,14 @@ class MarketingAgentEngine(
             val leads = repo.leads(includeDemo, 5000).first()
             val insights = mutableListOf<CampaignInsight>()
             for (c in campaigns) {
-                for (m in repo.metricsFor(c.id, 365)) insights += toInsight(m, c)
+                // Phase 9.1 Fix 1: reporter totals use the same window-only
+                // semantics as totals() — daily rows are trend history and
+                // must never be summed alongside window rows (was exactly 2x).
+                val allMetrics = repo.metricsFor(c.id, 365)
+                val windowRows = allMetrics.filter { it.date != it.dateStop }
+                val rows = if (windowRows.isNotEmpty()) windowRows
+                    else allMetrics.filter { it.date == it.dateStop && it.dateStop == allMetrics.maxOfOrNull { r -> r.dateStop } }
+                for (m in rows) insights += toInsight(m, c)
             }
             val summary = MarketingReports.summarize(
                 insights,

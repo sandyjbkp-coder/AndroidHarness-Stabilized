@@ -304,7 +304,9 @@ class MetaAdsConnector(
         val perPage = limit.coerceIn(1, 100)
         val out = mutableListOf<Map<String, String>>()
         val seen = mutableSetOf<String>()
-        var url: String? = "$graphBaseUrl/$formId/leads?fields=id,created_time,field_data&limit=$perPage&access_token=$pt"
+        // Phase 9.1 Fix 4: ad/adset/campaign requested explicitly; if Graph omits
+        // them (permission/availability), maps carry "" -> attribution UNAVAILABLE, never inferred.
+        var url: String? = "$graphBaseUrl/$formId/leads?fields=id,created_time,ad_id,adset_id,campaign_id,field_data&limit=$perPage&access_token=$pt"
         var guard = 0
         while (url != null && guard++ < 50) {
             val obj = runCatching { http.getJson(url!!) }
