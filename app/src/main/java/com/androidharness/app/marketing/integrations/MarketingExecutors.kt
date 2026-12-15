@@ -192,6 +192,11 @@ class MetaSyncService(
                 }.onFailure { android.util.Log.w("MetaSync", "daily persist failed ${ins.campaignId} ${ins.date}: ${it.message}") }
             }
             android.util.Log.i("MetaSync", "daily persisted=$dailyPersisted/${dailyRows.size} for $account")
+            runCatching {
+                val total = repo.metricsCountForAccount(account)
+                val dailyN = repo.dailyMetricsCountForAccount(account)
+                android.util.Log.i("MetaSync", "post-sync metrics total=$total daily=$dailyN for $account")
+            }
             insights += dailyPersisted
         }
         return SyncReport(accounts.size, campaigns, insights,

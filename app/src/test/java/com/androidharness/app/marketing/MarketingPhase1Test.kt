@@ -83,7 +83,9 @@ private class FakeMarketingDao : com.androidharness.app.marketing.database.Marke
     override suspend fun upsertMetric(m: MarketingMetric) {
         metrics.removeAll { it.campaignId == m.campaignId && it.date == m.date }; metrics += m
     }
-    override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
+        override suspend fun metricsCountForAccount(accountId: String): Int = 0
+    override suspend fun dailyMetricsCountForAccount(accountId: String): Int = 0
+override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
     override suspend fun upsertMetrics(m: List<MarketingMetric>) { m.forEach { upsertMetric(it) } }
     override suspend fun deleteMetric(campaignId: String, date: String) {
         metrics.removeAll { it.campaignId == campaignId && it.date == date }

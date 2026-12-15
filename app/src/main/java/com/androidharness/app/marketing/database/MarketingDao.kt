@@ -58,6 +58,12 @@ interface MarketingDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMetric(m: MarketingMetric)
 
+    @Query("SELECT COUNT(*) FROM marketing_metrics WHERE adAccountId = :accountId")
+    suspend fun metricsCountForAccount(accountId: String): Int
+
+    @Query("SELECT COUNT(*) FROM marketing_metrics WHERE adAccountId = :accountId AND date = dateStop")
+    suspend fun dailyMetricsCountForAccount(accountId: String): Int
+
     @Query("DELETE FROM marketing_metrics WHERE campaignId = :campaignId AND date = :date AND dateStop != :date")
     suspend fun deleteWindowMetric(campaignId: String, date: String)
 

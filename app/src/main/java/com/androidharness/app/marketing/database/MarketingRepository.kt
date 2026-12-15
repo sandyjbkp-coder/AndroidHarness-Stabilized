@@ -56,6 +56,8 @@ class MarketingRepository(private val dao: MarketingDao) {
 
     suspend fun upsertMetric(m: MarketingMetric) = dao.upsertMetric(m)
     suspend fun deleteWindowMetric(campaignId: String, date: String) = dao.deleteWindowMetric(campaignId, date)
+    suspend fun metricsCountForAccount(accountId: String): Int = dao.metricsCountForAccount(accountId)
+    suspend fun dailyMetricsCountForAccount(accountId: String): Int = dao.dailyMetricsCountForAccount(accountId)
     suspend fun upsertMetrics(m: List<MarketingMetric>) = dao.upsertMetrics(m)
 
     /** Aggregate spend/conversions over a campaign's stored metrics (real+demo merged only if asked). */

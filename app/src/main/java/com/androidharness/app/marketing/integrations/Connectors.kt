@@ -851,7 +851,9 @@ private class NullMarketingDao : com.androidharness.app.marketing.database.Marke
     override suspend fun metricsSince(campaignId: String, since: String) = emptyList<com.androidharness.app.marketing.database.MarketingMetric>()
     override fun recentMetricsFlow(includeDemo: Boolean, limit: Int) = kotlinx.coroutines.flow.flowOf(emptyList<com.androidharness.app.marketing.database.MarketingMetric>())
     override suspend fun upsertMetric(m: com.androidharness.app.marketing.database.MarketingMetric) {}
-    override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
+        override suspend fun metricsCountForAccount(accountId: String): Int = 0
+    override suspend fun dailyMetricsCountForAccount(accountId: String): Int = 0
+override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
     override suspend fun upsertMetrics(m: List<com.androidharness.app.marketing.database.MarketingMetric>) {}
     override suspend fun deleteMetric(campaignId: String, date: String) {}
     override fun leadsFlow(includeDemo: Boolean, limit: Int) = kotlinx.coroutines.flow.flowOf(emptyList<com.androidharness.app.marketing.database.MarketingLead>())
