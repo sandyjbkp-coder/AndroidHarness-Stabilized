@@ -1,4 +1,3 @@
-
 name: CI Build (Stabilized)
 
 on:
@@ -114,6 +113,7 @@ jobs:
             app/build/test-results/
           retention-days: 1
           if-no-files-found: warn
+          compression-level: 0
 
       # 8. Final job summary
       - name: CI Build Summary
@@ -141,4 +141,3 @@ jobs:
             echo "| APK upload | $UPLOAD_RESULT |"
             echo "| Test report upload | $REPORT_RESULT |"
           } >> "$GITHUB_STEP_SUMMARY"
-          
