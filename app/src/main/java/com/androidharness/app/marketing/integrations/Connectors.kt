@@ -195,15 +195,20 @@ class MetaAdsConnector(
      */
     override suspend fun createCampaign(
         adAccountId: String, name: String, objective: String, paused: Boolean,
+        campaignDailyBudgetMinor: Long?, specialAdCategories: List<String>,
     ): String {
         val token = requireToken()
         val acct = lockAccount(adAccountId)
         val payload = buildJsonObject {
             put("name", name)
             put("objective", objective)
+            put("buying_type", "AUCTION")
             put("status", if (paused) "PAUSED" else "ACTIVE")
-            put("special_ad_categories", kotlinx.serialization.json.JsonArray(emptyList()))
+            put("special_ad_categories", kotlinx.serialization.json.JsonArray(
+                specialAdCategories.map { kotlinx.serialization.json.JsonPrimitive(it) }))
             put("is_adset_budget_sharing_enabled", false)
+            // Phase 10: optional campaign-level budget (CBO) only when requested.
+            campaignDailyBudgetMinor?.let { put("daily_budget", it) }
             put("access_token", token)
         }
         val obj = http.postJson("$graphBaseUrl/$acct/campaigns", payload)
@@ -285,6 +290,56 @@ class MetaAdsConnector(
             val id = o["id"]?.jsonPrimitive?.content ?: return@mapNotNull null
             id to (o["name"]?.jsonPrimitive?.content ?: id)
         }.toMap()
+    }
+
+    /**
+     * Phase 10 read-back: GET any object with caller fields; stringified
+     * scalar map (ids/names/statuses only — callers must not request PII fields).
+     */
+    override suspend fun describeObject(objectId: String, fields: String): Map<String, String> {
+        val token = requireToken()
+        val obj = http.getJson("$graphBaseUrl/$objectId?fields=$fields&access_token=$token")
+        val out = mutableMapOf<String, String>()
+        for ((k, v) in obj) {
+            val s = (v as? kotlinx.serialization.json.JsonPrimitive)?.content ?: continue
+            out[k] = s
+        }
+        return out
+    }
+
+    /**
+     * Phase 10 Instant Form create: POST /{page_id}/leadgen_forms with the
+     * Page access token. Form ownership is verified by reading the form back
+     * under the same Page token before returning its id.
+     * Needs: ads_management + pages_manage_ads + pages_read_engagement.
+     */
+    override suspend fun createLeadForm(pageId: String, formName: String, payloadJson: String): String {
+        val pt = requirePageToken()
+        val base = kotlinx.serialization.json.Json.parseToJsonElement(payloadJson).jsonObject
+        val payload = buildJsonObject {
+            for ((k, v) in base) if (k != "access_token") put(k, v)
+            put("access_token", pt)
+        }
+        val obj = http.postJson("$graphBaseUrl/$pageId/leadgen_forms", payload)
+        val formId = obj["id"]?.jsonPrimitive?.content
+            ?: throw IllegalStateException("Meta createLeadForm returned no id: $obj")
+        // Verify form is readable under this Page token (ownership read-back).
+        http.getJson("$graphBaseUrl/$formId?fields=id,name&access_token=$pt")
+        return formId
+    }
+
+    /** Phase 10: upload an ad image by public URL; returns its hash for creatives. */
+    override suspend fun uploadAdImage(adAccountId: String, imageUrl: String): String {
+        val token = requireToken()
+        val acct = lockAccount(adAccountId)
+        val payload = buildJsonObject {
+            put("url", imageUrl)
+            put("access_token", token)
+        }
+        val obj = http.postJson("$graphBaseUrl/$acct/adimages", payload)
+        val images = obj["images"] as? kotlinx.serialization.json.JsonObject
+        val hash = images?.values?.firstOrNull()?.let { (it as? JsonObject)?.get("hash")?.jsonPrimitive?.content }
+        return hash ?: throw IllegalStateException("Meta uploadAdImage returned no hash: $obj")
     }
 
     override suspend fun listLeadForms(pageId: String): List<String> {

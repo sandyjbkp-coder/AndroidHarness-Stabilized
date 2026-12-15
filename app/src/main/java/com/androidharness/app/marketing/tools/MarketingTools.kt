@@ -717,6 +717,71 @@ class MarketingExecuteApprovalsTool(
     }
 }
 
+/**
+ * Phase 10 one-command launch: ANALYZE → STRATEGY → CAMPAIGN → ADSET →
+ * CREATIVE → FORM → AD → VALIDATE → APPROVE → PUBLISH → VERIFY.
+ * Modes: DRAFT (plan only, zero writes) | APPROVAL (PAUSED objects + bound
+ * approval) | AUTONOMOUS (publish only when publish=true and inside caps).
+ */
+class MarketingCampaignLaunchTool(
+    private val repo: MarketingRepository,
+    private val connectors: ConnectorRegistry,
+) : Tool {
+    override val name = "marketing_campaign_launch"
+    override val description =
+        "One-command Meta campaign launch by the Phase 10 orchestrator. Provide objective + campaign_name + daily_budget_minor + mode (DRAFT|APPROVAL|AUTONOMOUS). DRAFT never writes; APPROVAL creates PAUSED objects and a bound approval; AUTONOMOUS may publish only inside safety caps. Every result is API read-back verified; the protected production campaign is refused as a target."
+    override val parametersSchema = Schema.obj(
+        mapOf(
+            "objective_text" to Schema.string("Business objective in plain language, e.g. '30-day MBA admissions lead generation'"),
+            "campaign_name" to Schema.string("Campaign name"),
+            "daily_budget_minor" to Schema.string("Daily budget in minor currency units (e.g. 50000 = 500.00)"),
+            "mode" to Schema.string("DRAFT | APPROVAL | AUTONOMOUS (default APPROVAL)"),
+            "publish" to Schema.string("true only honoured in AUTONOMOUS within caps"),
+            "country" to Schema.string("2-letter geo code (default IN)"),
+            "primary_text" to Schema.string("Primary ad text (verified facts only)"),
+            "headline" to Schema.string("Headline"),
+            "description" to Schema.string("Description"),
+            "cta_type" to Schema.string("SIGN_UP|LEARN_MORE|APPLY_NOW|GET_QUOTE|CONTACT_US|SUBSCRIBE"),
+            "link_url" to Schema.string("Destination URL"),
+            "privacy_policy_url" to Schema.string("HTTPS privacy policy URL (required to create Instant Form)"),
+            "ad_account_id" to Schema.string("Locked ad account act_... (explicit > opt-in saved default)"),
+            "target_campaign_external_id" to Schema.string("Existing campaign to modify (protected campaign refused)"),
+        ),
+        required = listOf("objective_text", "campaign_name", "daily_budget_minor"),
+    )
+    override val isReadOnly = false
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val mode = runCatching {
+            com.androidharness.app.marketing.orchestration.ExecutionMode.valueOf(
+                (str(args, "mode") ?: "APPROVAL").uppercase())
+        }.getOrElse { return ToolResult(false, "Invalid mode: ${str(args, "mode")} (use DRAFT|APPROVAL|AUTONOMOUS)") }
+        val budget = str(args, "daily_budget_minor")?.toLongOrNull()
+            ?: return ToolResult(false, "daily_budget_minor must be an integer (minor units)")
+        val req = com.androidharness.app.marketing.orchestration.CampaignPlanning.PlanRequest(
+            objectiveText = str(args, "objective_text") ?: "",
+            campaignName = str(args, "campaign_name") ?: "",
+            dailyBudgetMinor = budget,
+            country = str(args, "country") ?: "IN",
+            primaryText = str(args, "primary_text") ?: "",
+            headline = str(args, "headline") ?: "",
+            description = str(args, "description") ?: "",
+            ctaType = str(args, "cta_type") ?: "SIGN_UP",
+            linkUrl = str(args, "link_url") ?: "",
+            privacyPolicyUrl = str(args, "privacy_policy_url") ?: "",
+            mode = mode,
+            publish = str(args, "publish")?.equals("true", true) ?: false,
+        )
+        return try {
+            val result = com.androidharness.app.marketing.orchestration.CampaignOrchestrator(repo, connectors)
+                .launch(str(args, "ad_account_id"), req, str(args, "target_campaign_external_id"))
+            ToolResult(result.errors.isEmpty(), result.render())
+        } catch (e: Exception) {
+            ToolResult(false, "Campaign launch failed: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+}
+
 /** All marketing tools, ready for ToolRegistry registration. */
 fun marketingTools(repo: MarketingRepository, connectors: ConnectorRegistry): List<Tool> = listOf(
     MarketingCampaignSummaryTool(repo),
@@ -736,4 +801,5 @@ fun marketingTools(repo: MarketingRepository, connectors: ConnectorRegistry): Li
     MarketingIntelligenceTool(repo, connectors),
     MarketingFormPerformanceTool(repo, connectors),
     MarketingMetaOpsTool(connectors),
+    MarketingCampaignLaunchTool(repo, connectors),
 )
