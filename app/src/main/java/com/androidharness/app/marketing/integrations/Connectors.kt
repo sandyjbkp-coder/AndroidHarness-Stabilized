@@ -425,7 +425,26 @@ class MetaAdsConnector(
         val adsets = adsetsObj["data"] as? kotlinx.serialization.json.JsonArray ?: kotlinx.serialization.json.JsonArray(emptyList())
         for (el in adsets) {
             val s = el as? JsonObject ?: continue
-            val targetingJson = (s["targeting"] ?: buildJsonObject { put("geo_locations", buildJsonObject { put("countries", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("IN")))) }) }).toString()
+            // Live-verified (2026-12-15): verbatim source targeting with
+            // instagram_positions is rejected on write ("must also select
+            // Instagram Explore" even when present). Normalize to
+            // Facebook-only placements, which the API accepts.
+            val rawTargeting = (s["targeting"] as? JsonObject) ?: buildJsonObject {
+                put("geo_locations", buildJsonObject { put("countries", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("IN")))) })
+            }
+            val targetingJson = buildJsonObject {
+                rawTargeting.forEach { (k, v) ->
+                    if (k != "instagram_positions") put(k, v)
+                }
+                put("publisher_platforms", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("facebook"))))
+                if (!rawTargeting.containsKey("facebook_positions")) {
+                    put("facebook_positions", kotlinx.serialization.json.JsonArray(listOf(
+                        kotlinx.serialization.json.JsonPrimitive("feed"),
+                        kotlinx.serialization.json.JsonPrimitive("facebook_reels"),
+                        kotlinx.serialization.json.JsonPrimitive("profile_feed"),
+                    )))
+                }
+            }.toString()
             runCatching {
                 createAdSet(
                     account, newCampaign,
