@@ -143,6 +143,26 @@ class MetaSyncService(
             val rows = runCatching { meta.fetchInsights(account, since, until) }
                 .onFailure { android.util.Log.w("MetaSync", "insights skipped for $account: ${it.message}") }
                 .getOrDefault(emptyList())
+            for (ins in rows) {
+                repo.upsertCampaignByExternal(
+                    com.androidharness.app.marketing.database.MarketingCampaign(
+                        id = "meta-${ins.campaignId}", name = ins.campaignId, adAccountId = account,
+                        externalId = ins.campaignId, isDemo = false, source = "meta",
+                        createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(),
+                    )
+                )
+                repo.upsertMetric(
+                    com.androidharness.app.marketing.database.MarketingMetric(
+                        campaignId = "meta-${ins.campaignId}", date = ins.date,
+                        impressions = ins.impressions, clicks = ins.clicks,
+                        spend = ins.spend, conversions = ins.conversions, revenue = ins.revenue,
+                        leads = ins.leads, reach = ins.reach, ctr = ins.ctr,
+                        cpc = ins.cpc, cpm = ins.cpm, costPerResult = ins.costPerResult,
+                        dateStop = ins.dateStop ?: ins.date, frequency = ins.frequency, adAccountId = account,
+                    )
+                )
+                insights++
+            }
             // Phase 8.1: daily rows first (historical, never overwritten by
             // later window syncs because date keys differ per day).
             val dailyRows = runCatching { meta.fetchDailyInsights(account, since, until) }
@@ -172,26 +192,6 @@ class MetaSyncService(
                 }.onFailure { android.util.Log.w("MetaSync", "daily persist failed ${ins.campaignId} ${ins.date}: ${it.message}") }
             }
             android.util.Log.i("MetaSync", "daily persisted=$dailyPersisted/${dailyRows.size} for $account")
-            for (ins in rows) {
-                repo.upsertCampaignByExternal(
-                    com.androidharness.app.marketing.database.MarketingCampaign(
-                        id = "meta-${ins.campaignId}", name = ins.campaignId, adAccountId = account,
-                        externalId = ins.campaignId, isDemo = false, source = "meta",
-                        createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(),
-                    )
-                )
-                repo.upsertMetric(
-                    com.androidharness.app.marketing.database.MarketingMetric(
-                        campaignId = "meta-${ins.campaignId}", date = ins.date,
-                        impressions = ins.impressions, clicks = ins.clicks,
-                        spend = ins.spend, conversions = ins.conversions, revenue = ins.revenue,
-                        leads = ins.leads, reach = ins.reach, ctr = ins.ctr,
-                        cpc = ins.cpc, cpm = ins.cpm, costPerResult = ins.costPerResult,
-                        dateStop = ins.dateStop ?: ins.date, frequency = ins.frequency, adAccountId = account,
-                    )
-                )
-                insights++
-            }
             insights += dailyPersisted
         }
         return SyncReport(accounts.size, campaigns, insights,
