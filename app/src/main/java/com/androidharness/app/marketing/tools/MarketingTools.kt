@@ -58,6 +58,7 @@ class MarketingCampaignSummaryTool(private val repo: MarketingRepository) : Tool
         mapOf(
             "include_demo" to Schema.boolean("Include demo-seeded records (default false)"),
             "campaign_id" to Schema.string("Optional single campaign id"),
+            "ad_account_id" to Schema.string("Restrict to this ad account (act_...). Defaults to stored locked account; never returns other accounts when set."),
         )
     )
     override val isReadOnly = true
@@ -70,11 +71,19 @@ class MarketingCampaignSummaryTool(private val repo: MarketingRepository) : Tool
             // is cancelled (observed 88s/359s cancellations). Take the
             // current snapshot with first() instead.
             var campaigns = firstSnapshot(repo.campaigns(includeDemo)) ?: emptyList()
+            // Phase 6: account lock filter (explicit arg > stored; missing = all stored DB rows are unfiltered only when no account is stored AND none requested — sync paths always store one via import).
+            val acctFilter = com.androidharness.app.marketing.integrations.AdAccountContext.normalize(str(args, "ad_account_id"))
+            if (acctFilter != null) {
+                campaigns = campaigns.filter {
+                    com.androidharness.app.marketing.integrations.AdAccountContext.normalize(it.adAccountId) == acctFilter
+                }
+            }
             if (onlyId != null) campaigns = campaigns.filter { it.id == onlyId }
             if (campaigns.isEmpty()) {
                 return ToolResult(true, "No campaigns found${if (includeDemo) "" else " (real data only — try include_demo=true for samples)"}.")
             }
             val out = buildString {
+                if (acctFilter != null) appendLine("Account $acctFilter (${campaigns.size} campaigns):")
                 for (c in campaigns) {
                     val t = repo.totals(c.id, includeDemo)
                     appendLine("• ${c.name} [${c.id}] status=${c.status} demo=${c.isDemo}")
