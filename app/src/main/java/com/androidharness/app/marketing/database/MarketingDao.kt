@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -23,10 +24,10 @@ interface MarketingDao {
     @Query("SELECT * FROM marketing_campaigns WHERE externalId = :externalId LIMIT 1")
     suspend fun campaignByExternal(externalId: String): MarketingCampaign?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertCampaign(c: MarketingCampaign)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertCampaigns(c: List<MarketingCampaign>)
 
     @Query("DELETE FROM marketing_campaigns WHERE id = :id")
