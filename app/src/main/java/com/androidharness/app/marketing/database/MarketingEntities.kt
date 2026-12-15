@@ -40,7 +40,7 @@ data class MarketingCampaign(
 /** One day of performance for one campaign. */
 @Entity(
     tableName = "marketing_metrics",
-    primaryKeys = ["campaignId", "date"],
+    primaryKeys = ["campaignId", "date", "dateStop", "adAccountId"],
     foreignKeys = [
         ForeignKey(
             entity = MarketingCampaign::class,
@@ -68,9 +68,9 @@ data class MarketingMetric(
     val cpm: Double? = null,
     val costPerResult: Double? = null,
     // Phase 8.1: stable daily key parts (nullable for legacy window rows).
-    val dateStop: String? = null,
+    val dateStop: String = date, // PK part: window rows use window stop; daily rows same-day
     val frequency: Double? = null,
-    val adAccountId: String? = null,
+    val adAccountId: String = "", // PK part; empty for legacy rows
 )
 
 /** A captured lead, optionally attributed to a campaign. */

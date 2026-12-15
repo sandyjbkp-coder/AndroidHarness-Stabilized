@@ -405,7 +405,7 @@ interface HarnessDao {
         com.androidharness.app.marketing.database.MarketingSyncQueueItem::class,
         com.androidharness.app.marketing.database.MarketingKbDoc::class,
     ],
-    version = 18,
+    version = 19,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -424,6 +424,33 @@ abstract class AppDatabase : RoomDatabase() {
          * instead of fake zeros. SQLite cannot drop NOT NULL in place, so
          * the table is rebuilt preserving all rows.
          */
+        /** v18 -> v19: stable daily key (campaignId,date,dateStop,adAccountId); non-destructive rebuild. */
+        val MIGRATION_18_19 = object : androidx.room.migration.Migration(18, 19) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `marketing_metrics` RENAME TO `marketing_metrics_old`")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `marketing_metrics` (" +
+                    "`campaignId` TEXT NOT NULL, `date` TEXT NOT NULL, " +
+                    "`impressions` INTEGER, `clicks` INTEGER, `spend` REAL, " +
+                    "`conversions` INTEGER, `revenue` REAL, `leads` INTEGER, " +
+                    "`isDemo` INTEGER NOT NULL, `reach` INTEGER, `ctr` REAL, " +
+                    "`cpc` REAL, `cpm` REAL, `costPerResult` REAL, " +
+                    "`dateStop` TEXT NOT NULL, `frequency` REAL, `adAccountId` TEXT NOT NULL, " +
+                    "PRIMARY KEY(`campaignId`, `date`, `dateStop`, `adAccountId`), " +
+                    "FOREIGN KEY(`campaignId`) REFERENCES `marketing_campaigns`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `marketing_metrics` " +
+                    "(`campaignId`,`date`,`impressions`,`clicks`,`spend`,`conversions`,`revenue`,`leads`,`isDemo`,`reach`,`ctr`,`cpc`,`cpm`,`costPerResult`,`dateStop`,`frequency`,`adAccountId`) " +
+                    "SELECT `campaignId`,`date`,`impressions`,`clicks`,`spend`,`conversions`,`revenue`,`leads`,`isDemo`,`reach`,`ctr`,`cpc`,`cpm`,`costPerResult`, COALESCE(`dateStop`,`date`),`frequency`, COALESCE(`adAccountId`,'') FROM `marketing_metrics_old`"
+                )
+                db.execSQL("DROP TABLE `marketing_metrics_old`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_metrics_campaignId` ON `marketing_metrics` (`campaignId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_metrics_date` ON `marketing_metrics` (`date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_metrics_isDemo` ON `marketing_metrics` (`isDemo`)")
+            }
+        }
+
         /** v17 -> v18: historical daily metric columns (additive, nullable). */
         val MIGRATION_17_18 = object : androidx.room.migration.Migration(17, 18) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {

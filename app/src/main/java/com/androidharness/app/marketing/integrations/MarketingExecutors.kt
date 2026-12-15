@@ -163,7 +163,7 @@ class MetaSyncService(
                         spend = ins.spend, conversions = ins.conversions, revenue = ins.revenue,
                         leads = ins.leads, reach = ins.reach, ctr = ins.ctr,
                         cpc = ins.cpc, cpm = ins.cpm, costPerResult = ins.costPerResult,
-                        dateStop = ins.dateStop, frequency = ins.frequency, adAccountId = account,
+                        dateStop = ins.dateStop ?: ins.date, frequency = ins.frequency, adAccountId = account,
                     )
                 )
             }
@@ -182,7 +182,7 @@ class MetaSyncService(
                         spend = ins.spend, conversions = ins.conversions, revenue = ins.revenue,
                         leads = ins.leads, reach = ins.reach, ctr = ins.ctr,
                         cpc = ins.cpc, cpm = ins.cpm, costPerResult = ins.costPerResult,
-                        dateStop = ins.dateStop, frequency = ins.frequency, adAccountId = account,
+                        dateStop = ins.dateStop ?: ins.date, frequency = ins.frequency, adAccountId = account,
                     )
                 )
                 insights++
