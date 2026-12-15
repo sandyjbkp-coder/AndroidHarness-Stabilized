@@ -476,8 +476,9 @@ class MarketingMetaSyncTool(
     private val connectors: ConnectorRegistry,
 ) : Tool {
     override val name = "marketing_meta_sync"
-    override val description = "Pull live Meta ad accounts, campaigns and last-30d insights into the local marketing DB (real Graph API calls; reports NOT_CONNECTED honestly when no token is stored)."
+    override val description = "Sync ONE locked Meta ad account (ad_account_id explicit > opt-in saved default; never auto-selects) into the local DB. Result always names the resolved account."
     override val parametersSchema = Schema.obj(mapOf(
+        "ad_account_id" to Schema.string("Locked ad account act_... (required unless saved-default is ON)"),
         "preset" to Schema.string("LAST_7_DAYS | LAST_30_DAYS | LAST_90_DAYS (insights only)"),
         "sync_leads" to Schema.boolean("also pull Instant-Form leads from stored Page"),
         "page_id" to Schema.string("Page id for lead sync (defaults to stored Page)"),
@@ -490,7 +491,7 @@ class MarketingMetaSyncTool(
             val preset = runCatching {
                 com.androidharness.app.marketing.integrations.MetaSyncService.Preset.valueOf(str(args, "preset") ?: "LAST_30_DAYS")
             }.getOrDefault(com.androidharness.app.marketing.integrations.MetaSyncService.Preset.LAST_30_DAYS)
-            val report = svc.syncAll(preset)
+            val report = svc.syncAllForAccount(str(args, "ad_account_id"), preset)
             val leadsMsg = if (bool(args, "sync_leads")) {
                 val page = str(args, "page_id") ?: connectors.meta.let { "" }
                 if (page.isBlank()) "leads skipped: page_id required" else svc.syncLeads(page)
