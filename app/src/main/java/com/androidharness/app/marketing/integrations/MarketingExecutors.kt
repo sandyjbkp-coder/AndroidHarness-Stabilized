@@ -158,12 +158,16 @@ class MetaSyncService(
                         spend = ins.spend, conversions = ins.conversions, revenue = ins.revenue,
                         leads = ins.leads, reach = ins.reach, ctr = ins.ctr,
                         cpc = ins.cpc, cpm = ins.cpm, costPerResult = ins.costPerResult,
-                        dateStop = ins.dateStop ?: ins.date, frequency = ins.frequency, adAccountId = account,
+                        // Window rows: key by full window [since, until] so they
+                        // can never REPLACE a same-day daily row (observed loss
+                        // of all but the last daily row per campaign).
+                        dateStop = ins.dateStop?.takeIf { it != ins.date } ?: until,
+                        frequency = ins.frequency, adAccountId = account,
                     )
                 )
                 insights++
             }
-            // Phase 8.1: daily rows first (historical, never overwritten by
+            // Phase 8.1: daily rows last (historical; distinct keys from window rows).
             // later window syncs because date keys differ per day).
             val dailyRows = runCatching { meta.fetchDailyInsights(account, since, until) }
                 .onFailure { android.util.Log.w("MetaSync", "daily insights skipped for $account: ${it.message}") }
