@@ -219,7 +219,7 @@ class MetaAdsConnector(
         // level=campaign is REQUIRED: without it Meta returns one
         // account-level row without campaign_id, which the old parser
         // silently dropped — the root cause of zero synced metrics.
-        val fields = "campaign_id,impressions,reach,clicks,spend,ctr,cpc,cpm,conversions,cost_per_result,actions"
+        val fields = "campaign_id,impressions,reach,clicks,spend,ctr,cpc,cpm,frequency,conversions,cost_per_result,actions"
         var url: String? = "$graphBaseUrl/$acct/insights" +
             "?fields=$fields&level=campaign" +
             "&time_range[since]=$since&time_range[until]=$until" +
@@ -257,6 +257,8 @@ class MetaAdsConnector(
                     cpm = num("cpm"),
                     costPerResult = cpr,
                     leads = leads,
+                    dateStop = o["date_stop"]?.jsonPrimitive?.content,
+                    frequency = num("frequency"),
                 )
             }
             val paging = obj["paging"] as? JsonObject
@@ -522,6 +524,61 @@ class MetaAdsConnector(
             }
         }
         return newCampaign
+    }
+
+    /**
+     * Phase 8.1: daily campaign insights (time_increment=1). Each row is one
+     * campaign-day with stable key (account, campaign, date_start, date_stop).
+     * Pagination follows paging.next; transient failures retry once per page.
+     */
+    suspend fun fetchDailyInsights(adAccountId: String, since: String, until: String): List<CampaignInsight> {
+        val token = requireToken()
+        val acct = lockAccount(adAccountId)
+        val fields = "campaign_id,impressions,reach,clicks,spend,ctr,cpc,cpm,frequency,conversions,cost_per_result,actions"
+        var url: String? = "$graphBaseUrl/$acct/insights" +
+            "?fields=$fields&level=campaign&time_increment=1" +
+            "&time_range[since]=$since&time_range[until]=$until" +
+            "&limit=500&access_token=$token"
+        val out = mutableListOf<CampaignInsight>()
+        val seen = mutableSetOf<String>()
+        var guard = 0
+        while (url != null && guard++ < 20) {
+            val obj = runCatching { http.getJson(url!!) }
+                .recoverCatching { Thread.sleep(800); http.getJson(url!!) }
+                .getOrElse { e ->
+                    android.util.Log.w("MetaDaily", "daily page failed page=$guard: ${e.message}")
+                    null
+                } ?: break
+            val data = obj["data"] as? kotlinx.serialization.json.JsonArray ?: break
+            for (el in data) {
+                val o = el as? JsonObject ?: continue
+                val cid = o["campaign_id"]?.jsonPrimitive?.content ?: continue
+                val d0 = o["date_start"]?.jsonPrimitive?.content ?: since
+                val d1 = o["date_stop"]?.jsonPrimitive?.content ?: d0
+                if (!seen.add("$cid|$d0|$d1")) continue
+                fun num(key: String): Double? = o[key]?.jsonPrimitive?.content?.toDoubleOrNull()
+                fun lng(key: String): Long? = o[key]?.jsonPrimitive?.content?.toLongOrNull()
+                    ?: o[key]?.jsonPrimitive?.content?.toDoubleOrNull()?.toLong()
+                val convArr = o["conversions"] as? kotlinx.serialization.json.JsonArray
+                val conv = convArr?.sumOf { ((it as? JsonObject)?.get("value")?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0) }?.toLong()
+                val leadAction = (o["actions"] as? kotlinx.serialization.json.JsonArray)
+                    ?.firstOrNull { ((it as? JsonObject)?.get("action_type")?.jsonPrimitive?.content ?: "") == "lead" }
+                val leads = (leadAction as? JsonObject)?.get("value")?.jsonPrimitive?.content?.toLongOrNull()
+                val cprArr = o["cost_per_result"] as? kotlinx.serialization.json.JsonArray
+                val cprVals = (cprArr?.firstOrNull() as? JsonObject)?.get("values") as? kotlinx.serialization.json.JsonArray
+                val cpr = (cprVals?.firstOrNull() as? JsonObject)?.get("value")?.jsonPrimitive?.content?.toDoubleOrNull()
+                out += CampaignInsight(
+                    campaignId = cid, adAccountId = acct, date = d0,
+                    impressions = lng("impressions"), clicks = lng("clicks"), spend = num("spend"),
+                    conversions = conv, reach = lng("reach"), ctr = num("ctr"),
+                    cpc = num("cpc"), cpm = num("cpm"), costPerResult = cpr,
+                    leads = leads, dateStop = d1, frequency = num("frequency"),
+                )
+            }
+            val paging = obj["paging"] as? JsonObject
+            url = (paging?.get("next")?.jsonPrimitive?.content)?.takeIf { it.isNotBlank() }
+        }
+        return out
     }
 
     /** Mutating Meta actions ALWAYS require an APPROVED approval row id. */

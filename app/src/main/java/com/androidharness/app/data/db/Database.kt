@@ -405,7 +405,7 @@ interface HarnessDao {
         com.androidharness.app.marketing.database.MarketingSyncQueueItem::class,
         com.androidharness.app.marketing.database.MarketingKbDoc::class,
     ],
-    version = 17,
+    version = 18,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -424,6 +424,15 @@ abstract class AppDatabase : RoomDatabase() {
          * instead of fake zeros. SQLite cannot drop NOT NULL in place, so
          * the table is rebuilt preserving all rows.
          */
+        /** v17 -> v18: historical daily metric columns (additive, nullable). */
+        val MIGRATION_17_18 = object : androidx.room.migration.Migration(17, 18) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `marketing_metrics` ADD COLUMN `dateStop` TEXT")
+                db.execSQL("ALTER TABLE `marketing_metrics` ADD COLUMN `frequency` REAL")
+                db.execSQL("ALTER TABLE `marketing_metrics` ADD COLUMN `adAccountId` TEXT")
+            }
+        }
+
         /** v16 -> v17: approval account binding (nullable for legacy rows). */
         val MIGRATION_16_17 = object : androidx.room.migration.Migration(16, 17) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {

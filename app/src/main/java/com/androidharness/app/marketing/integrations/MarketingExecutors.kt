@@ -143,6 +143,30 @@ class MetaSyncService(
             val rows = runCatching { meta.fetchInsights(account, since, until) }
                 .onFailure { android.util.Log.w("MetaSync", "insights skipped for $account: ${it.message}") }
                 .getOrDefault(emptyList())
+            // Phase 8.1: daily rows first (historical, never overwritten by
+            // later window syncs because date keys differ per day).
+            val dailyRows = runCatching { meta.fetchDailyInsights(account, since, until) }
+                .onFailure { android.util.Log.w("MetaSync", "daily insights skipped for $account: ${it.message}") }
+                .getOrDefault(emptyList())
+            for (ins in dailyRows) {
+                repo.upsertCampaignByExternal(
+                    com.androidharness.app.marketing.database.MarketingCampaign(
+                        id = "meta-${ins.campaignId}", name = ins.campaignId, adAccountId = account,
+                        externalId = ins.campaignId, isDemo = false, source = "meta",
+                        createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(),
+                    )
+                )
+                repo.upsertMetric(
+                    com.androidharness.app.marketing.database.MarketingMetric(
+                        campaignId = "meta-${ins.campaignId}", date = ins.date,
+                        impressions = ins.impressions, clicks = ins.clicks,
+                        spend = ins.spend, conversions = ins.conversions, revenue = ins.revenue,
+                        leads = ins.leads, reach = ins.reach, ctr = ins.ctr,
+                        cpc = ins.cpc, cpm = ins.cpm, costPerResult = ins.costPerResult,
+                        dateStop = ins.dateStop, frequency = ins.frequency, adAccountId = account,
+                    )
+                )
+            }
             for (ins in rows) {
                 repo.upsertCampaignByExternal(
                     com.androidharness.app.marketing.database.MarketingCampaign(
@@ -158,6 +182,7 @@ class MetaSyncService(
                         spend = ins.spend, conversions = ins.conversions, revenue = ins.revenue,
                         leads = ins.leads, reach = ins.reach, ctr = ins.ctr,
                         cpc = ins.cpc, cpm = ins.cpm, costPerResult = ins.costPerResult,
+                        dateStop = ins.dateStop, frequency = ins.frequency, adAccountId = account,
                     )
                 )
                 insights++

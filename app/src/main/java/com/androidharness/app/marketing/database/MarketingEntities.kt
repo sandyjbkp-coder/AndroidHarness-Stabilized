@@ -67,6 +67,10 @@ data class MarketingMetric(
     val cpc: Double? = null,
     val cpm: Double? = null,
     val costPerResult: Double? = null,
+    // Phase 8.1: stable daily key parts (nullable for legacy window rows).
+    val dateStop: String? = null,
+    val frequency: Double? = null,
+    val adAccountId: String? = null,
 )
 
 /** A captured lead, optionally attributed to a campaign. */

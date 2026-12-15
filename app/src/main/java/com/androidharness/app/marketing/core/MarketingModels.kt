@@ -25,6 +25,9 @@ data class CampaignInsight(
     val cpm: Double? = null,
     val costPerResult: Double? = null,
     val leads: Long? = null,
+    /** Phase 8.1: window stop date (daily rows: same day as date). */
+    val dateStop: String? = null,
+    val frequency: Double? = null,
 ) {
     /** Click-through rate as a fraction (0.0..1.0); 0 when no impressions. */
     val computedCtr: Double? get() = if ((impressions ?: 0) > 0) (clicks ?: 0).toDouble() / impressions!! else null

@@ -387,6 +387,96 @@ class MarketingConnectorStatusTool(private val connectors: ConnectorRegistry) : 
     }
 }
 
+class MarketingIntelligenceTool(
+    private val repo: MarketingRepository,
+    private val connectors: ConnectorRegistry,
+) : Tool {
+    override val name = "marketing_intelligence"
+    override val description = "Phase 8 intelligence: health scores (0-100) with reasons/confidence, anomaly detections and evidence-backed recommendations. Ops: analyze | poor_performers | strong_performers | simulate | recommendations. Always reports resolved ad account."
+    override val parametersSchema = Schema.obj(mapOf(
+        "op" to Schema.string("analyze | poor_performers | strong_performers | simulate | recommendations"),
+        "ad_account_id" to Schema.string("Locked ad account act_..."),
+        "campaign_id" to Schema.string("Optional single campaign external id"),
+        "budget_change_pct" to Schema.string("e.g. 20 or -20 for simulate"),
+        "include_demo" to Schema.boolean("Include demo rows (default false)"),
+    ))
+    override val isReadOnly = true
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val op = str(args, "op") ?: return ToolResult(false, "op required")
+        val acct = try {
+            com.androidharness.app.marketing.integrations.AdAccountContext.resolve(
+                str(args, "ad_account_id"), connectors.meta.storedAccountId(), connectors.meta.storedUseDefault(),
+            )
+        } catch (e: Exception) {
+            return ToolResult(false, e.message ?: "account context missing")
+        }
+        val includeDemo = bool(args, "include_demo")
+        val only = str(args, "campaign_id")
+        val threshold = com.androidharness.app.marketing.intelligence.CampaignIntelligence.Thresholds()
+        val today = java.time.LocalDate.now().toEpochDay()
+        return try {
+            val campaigns: List<com.androidharness.app.marketing.database.MarketingCampaign> =
+                (firstSnapshot(repo.campaigns(includeDemo)) ?: emptyList())
+                .filter { com.androidharness.app.marketing.integrations.AdAccountContext.normalize(it.adAccountId) == acct }
+                .filter { only == null || it.externalId == only || it.id == only }
+            val scores = campaigns.map { c ->
+                val daily = repo.metricsFor(c.id, 3650).filter { !includeDemo || it.isDemo }
+                val window = daily.maxByOrNull { it.date }?.let { m ->
+                    com.androidharness.app.marketing.core.CampaignInsight(
+                        campaignId = c.externalId ?: c.id, adAccountId = acct, date = m.date,
+                        impressions = m.impressions, clicks = m.clicks, spend = m.spend,
+                        conversions = m.conversions, revenue = m.revenue, reach = m.reach,
+                        ctr = m.ctr, cpc = m.cpc, cpm = m.cpm, costPerResult = m.costPerResult,
+                        leads = m.leads, dateStop = m.dateStop, frequency = m.frequency,
+                    )
+                }
+                com.androidharness.app.marketing.intelligence.CampaignIntelligence.scoreCampaign(
+                    c.externalId ?: c.id, acct, daily, window, threshold, today,
+                )
+            }
+            val ranked = scores.sortedByDescending { it.score }
+            fun fmt(s: com.androidharness.app.marketing.intelligence.CampaignIntelligence.HealthScore) =
+                "• [${s.campaignId}] score=${s.score} ${s.classification} conf=${s.confidence} spend=${s.spend} impr=${s.impressions} clicks=${s.clicks} CTR=${s.ctr} CPC=${s.cpc} CPM=${s.cpm} leads=${s.leads} conv=${s.conversions} CPL=${s.cpl} freq=${s.frequency} daily=${s.dailyRows} freshDays=${s.dataFreshnessDays} — ${s.reasons.joinToString("; ")} (trend: ${s.trendNote})"
+            val out = when (op) {
+                "analyze" -> "Account $acct health ranking (${ranked.size} campaigns):\n" + ranked.joinToString("\n") { fmt(it) }
+                "poor_performers" -> "Account $acct poor performers:\n" + ranked.filter {
+                    it.classification == com.androidharness.app.marketing.intelligence.CampaignIntelligence.Classification.POOR ||
+                    it.classification == com.androidharness.app.marketing.intelligence.CampaignIntelligence.Classification.CRITICAL
+                }.joinToString("\n") { fmt(it) }.ifBlank { "(none at current thresholds/sample)" }
+                "strong_performers" -> "Account $acct strong performers:\n" + ranked.filter {
+                    it.classification == com.androidharness.app.marketing.intelligence.CampaignIntelligence.Classification.STRONG ||
+                    it.classification == com.androidharness.app.marketing.intelligence.CampaignIntelligence.Classification.HEALTHY
+                }.joinToString("\n") { fmt(it) }.ifBlank { "(none)" }
+                "simulate" -> {
+                    val pct = args["budget_change_pct"]?.jsonPrimitive?.content?.toDoubleOrNull()
+                        ?: return ToolResult(false, "budget_change_pct required for simulate")
+                    val target = ranked.firstOrNull { it.campaignId == only } ?: ranked.firstOrNull()
+                        ?: return ToolResult(false, "no scored campaign to simulate")
+                    val sim = com.androidharness.app.marketing.intelligence.CampaignIntelligence.simulateBudgetIncrease(target, pct)
+                    "SIMULATED (not actual Meta performance) account=${sim.accountId} campaign=${sim.campaignId}: " +
+                        "spend ${sim.currentSpend} -> ${"%.2f".format(sim.proposedSpend)} (${sim.budgetChangePct}%), " +
+                        "leads ${sim.currentLeads} -> ${"%.1f".format(sim.estimatedLeads)}, CPL ${sim.currentCpl} -> ${sim.estimatedCpl}. " +
+                        "Assumptions: ${sim.assumptions} Uncertainty: ${sim.uncertainty}"
+                }
+                "recommendations" -> {
+                    val recs = ranked.flatMap { s ->
+                        com.androidharness.app.marketing.intelligence.CampaignIntelligence.recommendations(s, threshold)
+                    }
+                    if (recs.isEmpty()) "Account $acct: no recommendations at current thresholds/sample."
+                    else "Account $acct recommendations (${recs.size}):\n" + recs.joinToString("\n\n") { r ->
+                        "- [${r.campaignId}] ${r.action} (risk=${r.riskLevel}, conf=${r.confidence})\n  current: ${r.currentPerformance}\n  issue: ${r.detectedIssue}\n  propose: ${r.proposedAction}\n  impact(estimate): ${r.expectedImpact}\n  evidence: ${r.supportingEvidence}"
+                    }
+                }
+                else -> return ToolResult(false, "unknown op: $op")
+            }
+            ToolResult(true, out)
+        } catch (e: Exception) {
+            ToolResult(false, "Intelligence failed: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+}
+
 class MarketingMetaOpsTool(private val connectors: ConnectorRegistry) : Tool {
     override val name = "marketing_meta_ops"
     override val description = "List live Meta ad sets/ads/pages/pixels for an ad account, or create a (paused) campaign. Reads are free; create requires explicit name args."
@@ -539,5 +629,6 @@ fun marketingTools(repo: MarketingRepository, connectors: ConnectorRegistry): Li
     MarketingConnectorStatusTool(connectors),
     MarketingMetaSyncTool(repo, connectors),
     MarketingExecuteApprovalsTool(repo, connectors),
+    MarketingIntelligenceTool(repo, connectors),
     MarketingMetaOpsTool(connectors),
 )

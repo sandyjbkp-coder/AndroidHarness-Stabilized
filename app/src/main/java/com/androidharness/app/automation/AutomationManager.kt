@@ -273,4 +273,13 @@ class AutomationManager(private val c: AppContainer) {
             return next.toInstant().toEpochMilli()
         }
     }
+
+    /** Phase 8.8 template: bound-account daily intelligence prompt. */
+    fun dailyIntelligencePrompt(boundAccount: String): String =
+        "Run the daily intelligence cycle for ad account $boundAccount ONLY: " +
+        "1) marketing_meta_sync with ad_account_id=$boundAccount (LAST_30_DAYS, historical daily rows). " +
+        "2) marketing_intelligence op=analyze for $boundAccount. " +
+        "3) marketing_intelligence op=recommendations for $boundAccount. " +
+        "4) Save a daily report summarizing health, anomalies and recommendations. " +
+        "Never modify production campaigns; propose approval-bound actions only."
 }
