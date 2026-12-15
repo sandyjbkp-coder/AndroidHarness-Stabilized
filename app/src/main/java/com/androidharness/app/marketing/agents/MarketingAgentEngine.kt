@@ -10,6 +10,7 @@ import com.androidharness.app.marketing.database.MarketingMetric
 import com.androidharness.app.marketing.database.MarketingRecommendation
 import com.androidharness.app.marketing.database.MarketingRepository
 import com.androidharness.app.marketing.reports.MarketingReports
+import kotlinx.coroutines.flow.first
 import java.text.Normalizer
 import java.util.Locale
 
@@ -93,11 +94,7 @@ class MarketingAgentEngine(
     suspend fun runCampaignAnalyst(includeDemo: Boolean = false, cplThreshold: Double = 1000.0): AgentOutput {
         val agent = "CAMPAIGN_ANALYST"
         return try {
-            val campaigns = repo.campaigns(includeDemo).let { f ->
-                var list = emptyList<MarketingCampaign>()
-                f.collect { list = it }
-                list
-            }
+            val campaigns = repo.campaigns(includeDemo).first()
             val recs = mutableListOf<MarketingRecommendation>()
             val now = System.currentTimeMillis()
             for (c in campaigns) {
@@ -270,11 +267,7 @@ class MarketingAgentEngine(
     suspend fun runLeadIntelligence(includeDemo: Boolean = false): AgentOutput {
         val agent = "LEAD_INTELLIGENCE"
         return try {
-            val leads = repo.leads(includeDemo, 1000).let { f ->
-                var list = emptyList<MarketingLead>()
-                f.collect { list = it }
-                list
-            }
+            val leads = repo.leads(includeDemo, 1000).first()
             val now = System.currentTimeMillis()
             var scored = 0
             var hot = 0
@@ -342,16 +335,8 @@ class MarketingAgentEngine(
     suspend fun runMarketingReporter(includeDemo: Boolean = false, kind: String = "weekly"): AgentOutput {
         val agent = "MARKETING_REPORTER"
         return try {
-            val campaigns = repo.campaigns(includeDemo).let { f ->
-                var list = emptyList<MarketingCampaign>()
-                f.collect { list = it }
-                list
-            }
-            val leads = repo.leads(includeDemo, 5000).let { f ->
-                var list = emptyList<MarketingLead>()
-                f.collect { list = it }
-                list
-            }
+            val campaigns = repo.campaigns(includeDemo).first()
+            val leads = repo.leads(includeDemo, 5000).first()
             val insights = mutableListOf<CampaignInsight>()
             for (c in campaigns) {
                 for (m in repo.metricsFor(c.id, 365)) insights += toInsight(m, c)

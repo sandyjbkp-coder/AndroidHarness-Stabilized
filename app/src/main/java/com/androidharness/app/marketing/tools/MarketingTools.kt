@@ -9,6 +9,7 @@ import com.androidharness.app.tools.Tool
 import com.androidharness.app.tools.ToolContext
 import com.androidharness.app.tools.ToolFailure
 import com.androidharness.app.tools.ToolResult
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -28,6 +29,9 @@ import kotlinx.serialization.json.put
  *   the approval queue (destructive external actions require an APPROVED
  *   MarketingApproval row).
  */
+
+internal suspend fun <T> firstSnapshot(flow: kotlinx.coroutines.flow.Flow<T>): T? =
+    kotlinx.coroutines.withTimeoutOrNull(5_000) { flow.first() }
 
 private fun str(args: JsonObject, key: String): String? =
     args[key]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
@@ -62,10 +66,10 @@ class MarketingCampaignSummaryTool(private val repo: MarketingRepository) : Tool
         try {
             val includeDemo = bool(args, "include_demo")
             val onlyId = str(args, "campaign_id")
-            var campaigns = repo.campaigns(includeDemo).let { f ->
-                var l = emptyList<com.androidharness.app.marketing.database.MarketingCampaign>()
-                f.collect { l = it }; l
-            }
+            // Room Flows never complete: collect() would hang until the run
+            // is cancelled (observed 88s/359s cancellations). Take the
+            // current snapshot with first() instead.
+            var campaigns = firstSnapshot(repo.campaigns(includeDemo)) ?: emptyList()
             if (onlyId != null) campaigns = campaigns.filter { it.id == onlyId }
             if (campaigns.isEmpty()) {
                 return ToolResult(true, "No campaigns found${if (includeDemo) "" else " (real data only — try include_demo=true for samples)"}.")
