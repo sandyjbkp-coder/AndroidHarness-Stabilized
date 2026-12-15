@@ -49,6 +49,14 @@ interface MarketingDao {
     @Query("SELECT * FROM marketing_metrics WHERE campaignId = :campaignId AND date >= :since ORDER BY date ASC")
     suspend fun metricsSince(campaignId: String, since: String): List<MarketingMetric>
 
+    /** Rolling-window rows only (date != dateStop) — the ONLY source for window totals (Phase 9.1). */
+    @Query("SELECT * FROM marketing_metrics WHERE campaignId = :campaignId AND date != dateStop")
+    suspend fun windowMetricsFor(campaignId: String): List<MarketingMetric>
+
+    /** Daily history rows only (date == dateStop) — trends/reports, never window totals. */
+    @Query("SELECT * FROM marketing_metrics WHERE campaignId = :campaignId AND date = dateStop ORDER BY date ASC")
+    suspend fun dailyMetricsFor(campaignId: String): List<MarketingMetric>
+
     @Query("""
         SELECT * FROM marketing_metrics
         WHERE isDemo = :includeDemo OR :includeDemo = 1

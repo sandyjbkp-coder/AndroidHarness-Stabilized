@@ -78,6 +78,10 @@ class FakeMarketingDao : com.androidharness.app.marketing.database.MarketingDao 
         metrics.filter { it.campaignId == campaignId }.sortedByDescending { it.date }.take(limit)
     override suspend fun metricsSince(campaignId: String, since: String) =
         metrics.filter { it.campaignId == campaignId && it.date >= since }.sortedBy { it.date }
+    override suspend fun windowMetricsFor(campaignId: String) =
+        metrics.filter { it.campaignId == campaignId && it.date != it.dateStop }
+    override suspend fun dailyMetricsFor(campaignId: String) =
+        metrics.filter { it.campaignId == campaignId && it.date == it.dateStop }.sortedBy { it.date }
     override fun recentMetricsFlow(includeDemo: Boolean, limit: Int) =
         flowOf(metrics.filter { includeDemo || !it.isDemo }.take(limit))
     override suspend fun upsertMetric(m: MarketingMetric) {

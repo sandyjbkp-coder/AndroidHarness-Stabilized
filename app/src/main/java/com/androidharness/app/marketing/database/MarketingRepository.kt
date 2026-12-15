@@ -60,23 +60,32 @@ class MarketingRepository(private val dao: MarketingDao) {
     suspend fun dailyMetricsCountForAccount(accountId: String): Int = dao.dailyMetricsCountForAccount(accountId)
     suspend fun upsertMetrics(m: List<MarketingMetric>) = dao.upsertMetrics(m)
 
-    /** Aggregate spend/conversions over a campaign's stored metrics (real+demo merged only if asked). */
+    /** Rolling-window rows only (date != dateStop) — source for window totals. */
+    suspend fun windowMetrics(campaignId: String, includeDemo: Boolean = false): List<MarketingMetric> =
+        dao.windowMetricsFor(campaignId)
+            .filter { includeDemo || !it.isDemo }
+
     /** Daily rows only (date == dateStop), oldest first — for trend charts. */
     suspend fun dailyMetrics(campaignId: String, includeDemo: Boolean = false): List<MarketingMetric> =
-        dao.metricsFor(campaignId, 3650)
-            .filter { it.date == it.dateStop }
+        dao.dailyMetricsFor(campaignId)
             .filter { includeDemo || !it.isDemo }
             .sortedBy { it.date }
 
     suspend fun totals(campaignId: String, includeDemo: Boolean): Totals {
-        val all = dao.metricsFor(campaignId, 3650)
         // Phase 9.1 Fix 1: window-level totals use rolling-window rows ONLY
-        // (date != dateStop). Daily rows (date == dateStop) are history for
-        // trends and must never be summed into the same window totals
-        // (previously spend/leads were exactly 2x: 12791.94 vs true 6395.97).
-        val windowRows = all.filter { it.date != it.dateStop }
-        val rows = (if (windowRows.isNotEmpty()) windowRows else all.filter { it.date == it.dateStop && it.dateStop == all.maxOfOrNull { r -> r.dateStop } }).let {
-            if (includeDemo) it else it.filter { r -> !r.isDemo }
+        // (date != dateStop), queried directly — never a capped mixed list,
+        // so daily history (date == dateStop) can never be summed in and
+        // window rows (oldest dates) can never be pushed out by LIMIT.
+        // Fallback only when NO window row exists: the latest daily rows
+        // sharing the max dateStop (a single day's aggregate), never history.
+        val windowRows = dao.windowMetricsFor(campaignId)
+        val rows = if (windowRows.isNotEmpty()) {
+            if (includeDemo) windowRows else windowRows.filter { !it.isDemo }
+        } else {
+            val daily = dao.dailyMetricsFor(campaignId)
+            val latestStop = daily.maxOfOrNull { it.dateStop }
+            val latest = if (latestStop == null) emptyList() else daily.filter { it.dateStop == latestStop }
+            if (includeDemo) latest else latest.filter { !it.isDemo }
         }
         return Totals(
             impressions = rows.sumOf { it.impressions ?: 0 },

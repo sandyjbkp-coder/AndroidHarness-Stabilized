@@ -574,6 +574,8 @@ class MarketingFormPerformanceTool(
         val maxDate: String? = null,
         val attributed: Int = 0,
         val syncStatus: String = "stored",
+        /** distinct external ids covering this bucket (== count after dedupe, except null-ext rows). */
+        val distinctExternal: Int = 0,
     )
 
     companion object {
@@ -587,11 +589,20 @@ class MarketingFormPerformanceTool(
                 Regex("form=([0-9]+)").find(notes)?.groupValues?.get(1) ?: "UNKNOWN"
             return deduped.groupBy { formIdOf(it.notes) }.entries.map { (fid, ls) ->
                 val dates = ls.mapNotNull { l -> Regex("created=([0-9T:+\\-]+)").find(l.notes)?.groupValues?.get(1) }
+                // Attribution = VERIFIED campaign id from payload only.
+                // notes campaign=<id> (bare) or campaignId column (meta-<id>) count;
+                // an empty campaign= token never counts. Never inferred.
+                fun attributedOf(l: com.androidharness.app.marketing.database.MarketingLead): Boolean {
+                    if (!l.campaignId.isNullOrBlank()) return true
+                    val m = Regex("campaign=([0-9]+)").find(l.notes) ?: return false
+                    return m.groupValues.getOrNull(1).isNullOrBlank().not()
+                }
                 FormRow(
                     formId = fid, count = ls.size,
                     minDate = dates.minOrNull(), maxDate = dates.maxOrNull(),
-                    attributed = ls.count { !it.campaignId.isNullOrBlank() },
+                    attributed = ls.count { attributedOf(it) },
                     syncStatus = "stored",
+                    distinctExternal = ls.mapNotNull { it.externalId?.takeIf { e -> e.isNotBlank() } }.toSet().size,
                 )
             }.sortedByDescending { it.count }
         }
@@ -622,9 +633,11 @@ class MarketingFormPerformanceTool(
         return try {
             val leads = firstSnapshot(repo.leads(includeDemo, 10000)) ?: emptyList()
             val formRows = aggregateLeads(leads)
+            var formNamesError: String? = null
             val formNames: Map<String, String> = if (page.isBlank()) emptyMap() else runCatching {
                 connectors.meta.listLeadFormNames(page)
-            }.getOrDefault(emptyMap())
+            }.onFailure { formNamesError = it.message ?: it.javaClass.simpleName }
+                .getOrDefault(emptyMap())
             val rows = formRows.map { r -> r.copy(formName = formNames[r.formId] ?: "n/a") }
             val total = leads.size
             val distinct = leads.mapNotNull { it.externalId?.takeIf { e -> e.isNotBlank() } }.toSet().size
@@ -634,12 +647,17 @@ class MarketingFormPerformanceTool(
             sb.appendLine("Totals: stored_leads=$total distinct_external=$distinct forms=${rows.size} (incl UNKNOWN=${rows.firstOrNull { it.formId == "UNKNOWN" }?.count ?: 0})")
             sb.appendLine("Attribution: ${if (attributedTotal > 0) "campaign_attributed=$attributedTotal/$distinct" else "UNAVAILABLE (no ad/adset/campaign ids in lead payload)"}")
             sb.appendLine("Note: form NAMES come from Meta listLeadForms ids when available; spend-per-form is UNAVAILABLE (leads carry no verified campaign spend join).")
+            formNamesError?.let { sb.appendLine("Form-names lookup failed: ${it.take(200)} (counts unaffected)") }
             for (r in rows) {
-                sb.appendLine("- form=${r.formId} name=${r.formName} leads=${r.count} range=${r.minDate ?: "n/a"}..${r.maxDate ?: "n/a"} sync_status=${r.syncStatus} campaign_attributed=${r.attributed}")
+                sb.appendLine("- form=${r.formId} name=${r.formName} leads=${r.count} distinct=${r.distinctExternal} range=${r.minDate ?: "n/a"}..${r.maxDate ?: "n/a"} sync_status=${r.syncStatus} campaign_attributed=${r.attributed}")
             }
+            // Strict reconciliation against DISTINCT inventory: sum(counts)
+            // includes null-external rows dedupe keeps, so compare the sum of
+            // per-form distinct ids; ALSO require total coverage explicitly.
             val sumCounts = rows.sumOf { it.count }
-            val reconciles = sumCounts == distinct || sumCounts == total
-            sb.appendLine("Reconciliation: sum(form_counts)=$sumCounts vs distinct_external=$distinct \u2014 ${if (reconciles) "RECONCILED" else "MISMATCH (investigate)"}")
+            val sumDistinct = rows.sumOf { it.distinctExternal }
+            val reconciles = sumDistinct == distinct && sumCounts == total
+            sb.appendLine("Reconciliation: sum(form_counts)=$sumCounts vs stored_leads=$total; sum(distinct per form)=$sumDistinct vs distinct_external=$distinct \u2014 ${if (reconciles) "RECONCILED" else "MISMATCH (investigate)"}")
             ToolResult(true, sb.toString().trim())
         } catch (e: Exception) {
             ToolResult(false, "Form performance failed: ${e.message ?: e.javaClass.simpleName}")

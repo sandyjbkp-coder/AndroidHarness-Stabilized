@@ -65,6 +65,24 @@ class MarketingPhase91Test {
     }
 
     @Test
+    fun totals_windowSurvives3650DailyRows_capCannotDoubleCount() = runTest {
+        // Regression: ORDER BY date DESC LIMIT would bury the oldest-dated
+        // window row under >3650 daily rows; dedicated window query cannot.
+        val dao = FakeMarketingDao()
+        val repo = MarketingRepository(dao)
+        val cid = "meta-120250435137680752"
+        dao.upsertMetric(metric(cid, "2026-11-16", "2026-12-15", 6395.97, 100_000, 5_000, 166, 166))
+        repeat(3700) { i ->
+            val d = "2026-12-" + ((i % 28) + 1).toString().padStart(2, '0')
+            dao.upsertMetric(metric(cid, d, d, 1.0, 1, 1, 1, 1))
+        }
+        val t = repo.totals(cid, includeDemo = false)
+        assertEquals(6395.97, t.spend, 0.001)
+        assertEquals(166L, t.leads)
+        assertEquals(100_000L, t.impressions)
+    }
+
+    @Test
     fun totals_dailyOnly_fallsBackToLatestDateStop() = runTest {
         val dao = FakeMarketingDao()
         val repo = MarketingRepository(dao)
