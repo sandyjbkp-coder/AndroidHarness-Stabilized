@@ -82,12 +82,17 @@ class MetaSyncService(
     enum class Preset(val days: Int) { LAST_7_DAYS(7), LAST_30_DAYS(30), LAST_90_DAYS(90) }
 
     /** Pull ad accounts -> campaigns -> campaign insights into Room. */
-    suspend fun syncAll(preset: Preset = Preset.LAST_30_DAYS): SyncReport {
+    suspend fun syncAll(preset: Preset = Preset.LAST_30_DAYS): SyncReport =
+        syncAllForAccount(null, preset)
+
+    /** Strict-account sync: only the locked account is synced (fail-closed). */
+    suspend fun syncAllForAccount(explicitAccount: String?, preset: Preset = Preset.LAST_30_DAYS): SyncReport {
         val diag = meta.diagnose()
         if (diag.state != ConnectorState.CONNECTED) {
             return SyncReport(0, 0, 0, "Meta not connected: ${diag.detail}")
         }
-        val accounts = meta.listAdAccounts()
+        val locked = AdAccountContext.resolve(explicitAccount, meta.storedAccountId())
+        val accounts = listOf(locked).also { AdAccountContext.requireOwned(locked, meta.listAdAccounts(), "sync") }
         var campaigns = 0
         var insights = 0
         var skipped = 0
@@ -136,7 +141,7 @@ class MetaSyncService(
             }
         }
         return SyncReport(accounts.size, campaigns, insights,
-            "Synced ${accounts.size} ad accounts, $campaigns campaigns, $insights insight rows (${preset.name.lowercase().replace('_',' ')})" +
+            "Synced account $locked (${accounts.size} ad accounts checked), $campaigns campaigns, $insights insight rows (${preset.name.lowercase().replace('_',' ')})" +
                 if (skipped > 0) "; $skipped account(s) skipped (no ads permission)" else "")
     }
 

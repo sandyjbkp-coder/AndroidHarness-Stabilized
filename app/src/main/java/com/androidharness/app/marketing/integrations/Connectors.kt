@@ -127,6 +127,22 @@ class MetaAdsConnector(
         keys.metaAccessToken()?.takeIf { it.isNotBlank() }
             ?: throw ConnectorNotConnectedException(id, "no access token stored")
 
+    /** Strict account lock: explicit arg > stored; missing/invalid fails closed. */
+    private fun lockAccount(explicit: String?): String =
+        AdAccountContext.resolve(explicit, AdAccountContext.stored(keys))
+
+    /** Verify an existing object belongs to [account] via API read (fail-closed). */
+    private suspend fun requireObjectInAccount(objectId: String, account: String, kind: String) {
+        val token = requireToken()
+        val obj = http.getJson("$graphBaseUrl/$objectId?fields=id,account_id&access_token=$token")
+        val owner = obj["account_id"]?.jsonPrimitive?.content?.let { AdAccountContext.normalize(it) }
+        if (owner != null && owner != account) {
+            throw CrossAccountException(
+                "Cross-account rejection: $kind $objectId belongs to $owner, not locked account $account. No write performed."
+            )
+        }
+    }
+
     override suspend fun listAdAccounts(): List<String> {
         val token = requireToken()
         val obj = http.getJson("$graphBaseUrl/me/adaccounts?fields=id,name&access_token=$token")
@@ -136,7 +152,8 @@ class MetaAdsConnector(
 
     override suspend fun listCampaigns(adAccountId: String): List<String> {
         val token = requireToken()
-        val obj = http.getJson("$graphBaseUrl/$adAccountId/campaigns?fields=id,name&access_token=$token")
+        val acct = lockAccount(adAccountId)
+        val obj = http.getJson("$graphBaseUrl/$acct/campaigns?fields=id,name&access_token=$token")
         val data = obj["data"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
         return data.mapNotNull { (it as? JsonObject)?.get("id")?.jsonPrimitive?.content }
     }
@@ -148,12 +165,14 @@ class MetaAdsConnector(
 
     override suspend fun listAdSets(adAccountId: String): List<String> {
         val token = requireToken()
-        return idsFrom(http.getJson("$graphBaseUrl/$adAccountId/adsets?fields=id,name,status&limit=50&access_token=$token"), adAccountId)
+        val acct = lockAccount(adAccountId)
+        return idsFrom(http.getJson("$graphBaseUrl/$acct/adsets?fields=id,name,status&limit=50&access_token=$token"), adAccountId)
     }
 
     override suspend fun listAds(adAccountId: String): List<String> {
         val token = requireToken()
-        return idsFrom(http.getJson("$graphBaseUrl/$adAccountId/ads?fields=id,name,status&limit=50&access_token=$token"), adAccountId)
+        val acct = lockAccount(adAccountId)
+        return idsFrom(http.getJson("$graphBaseUrl/$acct/ads?fields=id,name,status&limit=50&access_token=$token"), adAccountId)
     }
 
     override suspend fun listPages(): List<String> {
@@ -163,7 +182,8 @@ class MetaAdsConnector(
 
     override suspend fun listPixels(adAccountId: String): List<String> {
         val token = requireToken()
-        return idsFrom(http.getJson("$graphBaseUrl/$adAccountId/adspixels?fields=id,name&access_token=$token"), adAccountId)
+        val acct = lockAccount(adAccountId)
+        return idsFrom(http.getJson("$graphBaseUrl/$acct/adspixels?fields=id,name&access_token=$token"), adAccountId)
     }
 
     /**
@@ -177,6 +197,7 @@ class MetaAdsConnector(
         adAccountId: String, name: String, objective: String, paused: Boolean,
     ): String {
         val token = requireToken()
+        val acct = lockAccount(adAccountId)
         val payload = buildJsonObject {
             put("name", name)
             put("objective", objective)
@@ -185,7 +206,7 @@ class MetaAdsConnector(
             put("is_adset_budget_sharing_enabled", false)
             put("access_token", token)
         }
-        val obj = http.postJson("$graphBaseUrl/$adAccountId/campaigns", payload)
+        val obj = http.postJson("$graphBaseUrl/$acct/campaigns", payload)
         return obj["id"]?.jsonPrimitive?.content
             ?: throw IllegalStateException("Meta createCampaign returned no id: $obj")
     }
@@ -194,11 +215,12 @@ class MetaAdsConnector(
         adAccountId: String, since: String, until: String,
     ): List<CampaignInsight> {
         val token = requireToken()
+        val acct = lockAccount(adAccountId)
         // level=campaign is REQUIRED: without it Meta returns one
         // account-level row without campaign_id, which the old parser
         // silently dropped — the root cause of zero synced metrics.
         val fields = "campaign_id,impressions,reach,clicks,spend,ctr,cpc,cpm,conversions,cost_per_result,actions"
-        var url: String? = "$graphBaseUrl/$adAccountId/insights" +
+        var url: String? = "$graphBaseUrl/$acct/insights" +
             "?fields=$fields&level=campaign" +
             "&time_range[since]=$since&time_range[until]=$until" +
             "&limit=500&access_token=$token"
@@ -223,7 +245,7 @@ class MetaAdsConnector(
                 val cpr = (cprVals?.firstOrNull() as? JsonObject)?.get("value")?.jsonPrimitive?.content?.toDoubleOrNull()
                 out += CampaignInsight(
                     campaignId = cid,
-                    adAccountId = adAccountId,
+                    adAccountId = acct,
                     date = o["date_start"]?.jsonPrimitive?.content ?: since,
                     impressions = lng("impressions"),
                     clicks = lng("clicks"),
@@ -244,6 +266,7 @@ class MetaAdsConnector(
     }
 
     fun storedPageId(): String = keys.metaPageId()?.trim().orEmpty()
+    fun storedAccountId(): String = AdAccountContext.stored(keys).orEmpty()
 
     private fun requirePageToken(): String =
         keys.metaPageAccessToken()?.takeIf { it.isNotBlank() }
@@ -338,7 +361,8 @@ class MetaAdsConnector(
 
     override suspend fun accountDetail(adAccountId: String): String {
         val token = requireToken()
-        val obj = http.getJson("$graphBaseUrl/$adAccountId?fields=id,name,account_status,currency,timezone_name,business&access_token=$token")
+        val acct = lockAccount(adAccountId)
+        val obj = http.getJson("$graphBaseUrl/$acct?fields=id,name,account_status,currency,timezone_name,business&access_token=$token")
         return "account id=${obj["id"]?.jsonPrimitive?.content} name=${obj["name"]?.jsonPrimitive?.content} " +
             "status=${obj["account_status"]?.jsonPrimitive?.content} currency=${obj["currency"]?.jsonPrimitive?.content} " +
             "tz=${obj["timezone_name"]?.jsonPrimitive?.content}"
@@ -349,6 +373,8 @@ class MetaAdsConnector(
         dailyBudgetMinor: Long, paused: Boolean, targetingJson: String,
     ): String {
         val token = requireToken()
+        val acct = lockAccount(adAccountId)
+        requireObjectInAccount(campaignId, acct, "campaign")
         // NOTE: targetingJson is passed through verbatim when provided
         // (caller builds targeting spec JSON); empty means broad default
         // which Meta may reject without targeting — callers should supply.
@@ -372,13 +398,15 @@ class MetaAdsConnector(
             put("targeting", kotlinx.serialization.json.Json.parseToJsonElement(targeting))
             put("access_token", token)
         }
-        val obj = http.postJson("$graphBaseUrl/$adAccountId/adsets", payload)
+        val obj = http.postJson("$graphBaseUrl/$acct/adsets", payload)
         return obj["id"]?.jsonPrimitive?.content
             ?: throw IllegalStateException("Meta createAdSet returned no id: $obj")
     }
 
     override suspend fun createAd(adAccountId: String, adSetId: String, name: String, adCreativeId: String, paused: Boolean): String {
         val token = requireToken()
+        val acct = lockAccount(adAccountId)
+        requireObjectInAccount(adSetId, acct, "adset")
         val payload = buildJsonObject {
             put("name", name)
             put("adset_id", adSetId)
@@ -386,7 +414,7 @@ class MetaAdsConnector(
             put("status", if (paused) "PAUSED" else "ACTIVE")
             put("access_token", token)
         }
-        val obj = http.postJson("$graphBaseUrl/$adAccountId/ads", payload)
+        val obj = http.postJson("$graphBaseUrl/$acct/ads", payload)
         return obj["id"]?.jsonPrimitive?.content
             ?: throw IllegalStateException("Meta createAd returned no id: $obj")
     }
@@ -396,6 +424,7 @@ class MetaAdsConnector(
         leadGenFormId: String,
     ): String {
         val token = requireToken()
+        val acct = lockAccount(adAccountId)
         val payload = buildJsonObject {
             put("name", name)
             put("object_story_spec", buildJsonObject {
@@ -412,13 +441,20 @@ class MetaAdsConnector(
             })
             put("access_token", token)
         }
-        val obj = http.postJson("$graphBaseUrl/$adAccountId/adcreatives", payload)
+        val obj = http.postJson("$graphBaseUrl/$acct/adcreatives", payload)
         return obj["id"]?.jsonPrimitive?.content
             ?: throw IllegalStateException("Meta createAdCreative returned no id: $obj")
     }
 
     override suspend fun setObjectStatus(objectId: String, status: String): Boolean {
+        // Fail-closed: status writes must go through the account-locked path.
+        return setObjectStatusLocked(null, objectId, status)
+    }
+
+    suspend fun setObjectStatusLocked(explicitAccount: String?, objectId: String, status: String): Boolean {
         val token = requireToken()
+        val acct = lockAccount(explicitAccount)
+        requireObjectInAccount(objectId, acct, "object")
         val payload = buildJsonObject { put("status", status); put("access_token", token) }
         val obj = http.postJson("$graphBaseUrl/$objectId", payload)
         return obj["success"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true
@@ -430,8 +466,12 @@ class MetaAdsConnector(
      * PAUSED copy with OUTCOME_* objective mapping. Ad copies reuse the
      * source ads' creatives where present.
      */
-    override suspend fun duplicateCampaign(campaignId: String): String {
+    override suspend fun duplicateCampaign(campaignId: String): String = duplicateCampaignLocked(null, campaignId)
+
+    suspend fun duplicateCampaignLocked(explicitAccount: String?, campaignId: String): String {
         val token = requireToken()
+        val acct = lockAccount(explicitAccount)
+        requireObjectInAccount(campaignId, acct, "campaign")
         val src = http.getJson("$graphBaseUrl/$campaignId?fields=id,name,objective,status&access_token=$token")
         val srcName = src["name"]?.jsonPrimitive?.content ?: campaignId
         val srcObjective = src["objective"]?.jsonPrimitive?.content ?: "OUTCOME_LEADS"
@@ -443,7 +483,7 @@ class MetaAdsConnector(
             "BRAND_AWARENESS", "REACH", "VIDEO_VIEWS" -> "OUTCOME_AWARENESS"
             else -> if (srcObjective.startsWith("OUTCOME_")) srcObjective else "OUTCOME_LEADS"
         }
-        val account = keys.metaAdAccountId()
+        val account = acct
         val newCampaign = createCampaign(account, "[COPY] $srcName", objective, paused = true)
         // Copy ad sets verbatim (targeting/placements/promoted_object from source).
         val adsetsObj = http.getJson("$graphBaseUrl/$campaignId/adsets?fields=name,daily_budget,billing_event,optimization_goal,destination_type,bid_strategy,promoted_object,targeting&limit=25&access_token=$token")
@@ -491,6 +531,8 @@ class MetaAdsConnector(
             ?: throw ApprovalRequiredException("SET_BUDGET #$approvalId (not found)")
         check(approval.status == "APPROVED") { throw ApprovalRequiredException("SET_BUDGET #$approvalId status=${approval.status}") }
         val token = requireToken()
+        val acct = lockAccount(null)
+        requireObjectInAccount(campaignId, acct, "campaign")
         // Meta expects daily_budget in minor units (cents) for most accounts.
         val minor = (newDailyBudget * 100).toLong()
         val payload = buildJsonObject {
@@ -501,7 +543,7 @@ class MetaAdsConnector(
         val success = obj["success"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true
         repo.markApprovalExecuted(approvalId, success, if (success) "Meta daily_budget=$minor set" else "Meta rejected budget write: $obj")
         check(success) { "Meta budget write rejected for $campaignId: $obj" }
-        return "Meta campaign $campaignId daily_budget set to $newDailyBudget (approval #$approvalId executed)"
+        return "Meta campaign $campaignId daily_budget set to $newDailyBudget in account $acct (approval #$approvalId executed)"
     }
 
     /** Pause/resume a Meta campaign. Same approval gate as budget writes. */
@@ -512,6 +554,8 @@ class MetaAdsConnector(
             ?: throw ApprovalRequiredException("SET_STATUS #$approvalId (not found)")
         check(approval.status == "APPROVED") { throw ApprovalRequiredException("SET_STATUS #$approvalId status=${approval.status}") }
         val token = requireToken()
+        val acct = lockAccount(null)
+        requireObjectInAccount(campaignId, acct, "campaign")
         val payload = buildJsonObject {
             put("status", if (paused) "PAUSED" else "ACTIVE")
             put("access_token", token)
@@ -520,7 +564,7 @@ class MetaAdsConnector(
         val success = obj["success"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true
         repo.markApprovalExecuted(approvalId, success, if (success) "Meta status=${if (paused) "PAUSED" else "ACTIVE"}" else "Meta rejected status write: $obj")
         check(success) { "Meta status write rejected for $campaignId: $obj" }
-        return "Meta campaign $campaignId ${if (paused) "paused" else "activated"} (approval #$approvalId executed)"
+        return "Meta campaign $campaignId ${if (paused) "paused" else "activated"} in account $acct (approval #$approvalId executed)"
     }
 }
 

@@ -388,7 +388,17 @@ class MarketingMetaOpsTool(private val connectors: ConnectorRegistry) : Tool {
 
     override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
         val op = str(args, "op") ?: return ToolResult(false, "op required")
-        val acct = str(args, "ad_account_id") ?: ""
+        // Strict account lock (Phase 6): explicit arg > stored KeyStore
+        // account; missing/invalid fails closed — never auto-selects.
+        // list_pages is Page-scoped (no ad account) and exempt.
+        val resolvedAcct = if (op == "list_pages") "" else try {
+            com.androidharness.app.marketing.integrations.AdAccountContext.resolve(
+                str(args, "ad_account_id"), connectors.meta.storedAccountId(),
+            )
+        } catch (e: Exception) {
+            return ToolResult(false, e.message ?: "account context missing")
+        }
+        val acct = resolvedAcct
         return try {
             val meta = connectors.meta
             val out = when (op) {
@@ -399,30 +409,30 @@ class MarketingMetaOpsTool(private val connectors: ConnectorRegistry) : Tool {
                 "create_campaign" -> {
                     val name = str(args, "name") ?: return ToolResult(false, "name required for create_campaign")
                     val objective = str(args, "objective") ?: "OUTCOME_LEADS"
-                    "created campaign id=" + meta.createCampaign(acct, name, objective, paused = true)
+                    "created campaign id=" + meta.createCampaign(acct, name, objective, paused = true) + " in account " + acct
                 }
                 "create_adset" -> {
                     val camp = str(args, "campaign_id") ?: return ToolResult(false, "campaign_id required")
                     val name = str(args, "name") ?: return ToolResult(false, "name required")
                     val budget = long(args, "daily_budget_minor") ?: 10000L
                     val targeting = args["targeting_json"]?.toString() ?: ""
-                    "created adset id=" + meta.createAdSet(acct, camp, name, budget, paused = true, targetingJson = targeting)
+                    "created adset id=" + meta.createAdSet(acct, camp, name, budget, paused = true, targetingJson = targeting) + " in account " + acct
                 }
                 "create_adcreative" -> {
                     val name = str(args, "name") ?: return ToolResult(false, "name required")
                     val link = str(args, "link") ?: "https://example.com"
                     val form = str(args, "lead_gen_form_id") ?: ""
-                    "created creative id=" + meta.createAdCreative(acct, name, link, str(args, "message") ?: "", str(args, "headline") ?: name, form)
+                    "created creative id=" + meta.createAdCreative(acct, name, link, str(args, "message") ?: "", str(args, "headline") ?: name, form) + " in account " + acct
                 }
                 "create_ad" -> {
                     val adset = str(args, "adset_id") ?: return ToolResult(false, "adset_id required")
                     val creative = str(args, "creative_id") ?: return ToolResult(false, "creative_id required")
                     val name = str(args, "name") ?: "Ad"
-                    "created ad id=" + meta.createAd(acct, adset, name, creative, paused = true)
+                    "created ad id=" + meta.createAd(acct, adset, name, creative, paused = true) + " in account " + acct
                 }
                 "duplicate_campaign" -> {
                     val cid = str(args, "campaign_id") ?: return ToolResult(false, "campaign_id required")
-                    "duplicated campaign id=" + meta.duplicateCampaign(cid)
+                    "duplicated campaign id=" + meta.duplicateCampaignLocked(acct, cid) + " in account " + acct
                 }
                 "pixel_diag" -> {
                     val pix = str(args, "pixel_id") ?: return ToolResult(false, "pixel_id required")
