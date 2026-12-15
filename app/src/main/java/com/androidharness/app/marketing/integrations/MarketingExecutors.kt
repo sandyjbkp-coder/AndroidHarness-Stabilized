@@ -175,13 +175,10 @@ class MetaSyncService(
             var dailyPersisted = 0
             for (ins in dailyRows) {
                 runCatching {
-                repo.upsertCampaignByExternal(
-                    com.androidharness.app.marketing.database.MarketingCampaign(
-                        id = "meta-${ins.campaignId}", name = ins.campaignId, adAccountId = account,
-                        externalId = ins.campaignId, isDemo = false, source = "meta",
-                        createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(),
-                    )
-                )
+                // NOTE: no campaign upsert here — @Upsert/@Insert REPLACE on the
+                // parent row cascade-deletes existing metric children (FK
+                // ON DELETE CASCADE), which wiped earlier daily rows in the
+                // same sync. Campaigns are inserted once by listCampaigns above.
                 repo.upsertMetric(
                     com.androidharness.app.marketing.database.MarketingMetric(
                         campaignId = "meta-${ins.campaignId}", date = ins.date,
