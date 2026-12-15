@@ -23,10 +23,10 @@ object MarketingReports {
     )
 
     fun summarize(insights: List<CampaignInsight>, leads: List<Lead> = emptyList()): Summary {
-        val spend = insights.sumOf { it.spend }
-        val impressions = insights.sumOf { it.impressions }
-        val clicks = insights.sumOf { it.clicks }
-        val conversions = insights.sumOf { it.conversions }
+        val spend = insights.sumOf { it.spend ?: 0.0 }
+        val impressions = insights.sumOf { it.impressions ?: 0 }
+        val clicks = insights.sumOf { it.clicks ?: 0 }
+        val conversions = insights.sumOf { it.conversions ?: 0 }
         return Summary(
             totalSpend = spend,
             totalImpressions = impressions,
@@ -40,5 +40,5 @@ object MarketingReports {
     }
 
     fun topCampaignsBySpend(insights: List<CampaignInsight>, limit: Int = 5): List<CampaignInsight> =
-        insights.sortedByDescending { it.spend }.take(limit)
+        insights.sortedByDescending { it.spend ?: 0.0 }.take(limit)
 }

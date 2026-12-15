@@ -36,4 +36,26 @@ interface MetaAdsService {
     suspend fun createCampaign(
         adAccountId: String, name: String, objective: String = "OUTCOME_LEADS", paused: Boolean = true,
     ): String
+    /** Instant Forms on the connected Page (needs Page token, not user token). */
+    suspend fun listLeadForms(pageId: String): List<String>
+    /** Leads of one form. Returns raw field_data maps (name/email/phone...). */
+    suspend fun listFormLeads(formId: String, limit: Int = 25): List<Map<String, String>>
+    /** Pixel diagnostics (name + last_fired_time). */
+    suspend fun pixelDiagnostics(pixelId: String): String
+    suspend fun accountDetail(adAccountId: String): String
+    suspend fun createAdSet(
+        adAccountId: String, campaignId: String, name: String,
+        dailyBudgetMinor: Long, paused: Boolean = true, targetingJson: String = "",
+    ): String
+    suspend fun createAd(adAccountId: String, adSetId: String, name: String, adCreativeId: String, paused: Boolean = true): String
+    suspend fun createAdCreative(
+        adAccountId: String, name: String, link: String, message: String, headline: String, leadGenFormId: String = "",
+    ): String
+    suspend fun setObjectStatus(objectId: String, status: String): Boolean
+    suspend fun duplicateCampaign(campaignId: String): String
+    /** Send one Conversions API event (needs CAPI token; server-side only). */
+    suspend fun sendConversionsApiEvent(
+        pixelId: String, eventName: String, eventTimeEpochSec: Long,
+        actionSource: String = "system_generated", customData: Map<String, Any?> = emptyMap(),
+    ): String
 }

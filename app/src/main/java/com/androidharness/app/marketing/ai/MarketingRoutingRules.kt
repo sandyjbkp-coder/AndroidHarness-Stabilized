@@ -64,10 +64,10 @@ object MarketingInsightsRules {
         val alerts = mutableListOf<Alert>()
         val cpl = insight.costPerConversion
         if (cpl != null && cpl > cplThreshold) alerts += Alert.HighCpl(insight, cplThreshold)
-        if (insight.spend > 0 && insight.conversions == 0L && insight.clicks > 0) {
+        if ((insight.spend ?: 0.0) > 0 && insight.conversions == 0L && (insight.clicks ?: 0) > 0) {
             alerts += Alert.ZeroConversionsWithSpend(insight)
         }
-        if (insight.impressions > 10_000 && insight.ctr < 0.005) {
+        if ((insight.impressions ?: 0) > 10_000 && (insight.computedCtr ?: 1.0) < 0.005) {
             alerts += Alert.CreativeFatigueSuspected(insight)
         }
         return alerts

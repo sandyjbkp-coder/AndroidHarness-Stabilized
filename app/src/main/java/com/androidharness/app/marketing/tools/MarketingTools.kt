@@ -365,7 +365,7 @@ class MarketingMetaOpsTool(private val connectors: ConnectorRegistry) : Tool {
     override val name = "marketing_meta_ops"
     override val description = "List live Meta ad sets/ads/pages/pixels for an ad account, or create a (paused) campaign. Reads are free; create requires explicit name args."
     override val parametersSchema = Schema.obj(mapOf(
-        "op" to Schema.string("list_adsets | list_ads | list_pages | list_pixels | create_campaign"),
+        "op" to Schema.string("list_adsets | list_ads | list_pages | list_pixels | create_campaign | create_adset | create_adcreative | create_ad | sync_leads | pixel_diag | capi_test"),
         "ad_account_id" to Schema.string("act id (required except list_pages)"),
         "name" to Schema.string("campaign name (create_campaign)"),
         "objective" to Schema.string("OUTCOME_LEADS default"),
@@ -387,6 +387,38 @@ class MarketingMetaOpsTool(private val connectors: ConnectorRegistry) : Tool {
                     val objective = str(args, "objective") ?: "OUTCOME_LEADS"
                     "created campaign id=" + meta.createCampaign(acct, name, objective, paused = true)
                 }
+                "create_adset" -> {
+                    val camp = str(args, "campaign_id") ?: return ToolResult(false, "campaign_id required")
+                    val name = str(args, "name") ?: return ToolResult(false, "name required")
+                    val budget = long(args, "daily_budget_minor") ?: 10000L
+                    val targeting = args["targeting_json"]?.toString() ?: ""
+                    "created adset id=" + meta.createAdSet(acct, camp, name, budget, paused = true, targetingJson = targeting)
+                }
+                "create_adcreative" -> {
+                    val name = str(args, "name") ?: return ToolResult(false, "name required")
+                    val link = str(args, "link") ?: "https://example.com"
+                    val form = str(args, "lead_gen_form_id") ?: ""
+                    "created creative id=" + meta.createAdCreative(acct, name, link, str(args, "message") ?: "", str(args, "headline") ?: name, form)
+                }
+                "create_ad" -> {
+                    val adset = str(args, "adset_id") ?: return ToolResult(false, "adset_id required")
+                    val creative = str(args, "creative_id") ?: return ToolResult(false, "creative_id required")
+                    val name = str(args, "name") ?: "Ad"
+                    "created ad id=" + meta.createAd(acct, adset, name, creative, paused = true)
+                }
+                "sync_leads" -> {
+                    val page = str(args, "page_id") ?: return ToolResult(false, "page_id required")
+                    // repo access via connectors is not available here; use sync service through meta only is insufficient -> report honestly
+                    "use marketing_meta_sync with sync_leads=true and page_id (leads persist to local DB)"
+                }
+                "pixel_diag" -> {
+                    val pix = str(args, "pixel_id") ?: return ToolResult(false, "pixel_id required")
+                    meta.pixelDiagnostics(pix)
+                }
+                "capi_test" -> {
+                    val pix = str(args, "pixel_id") ?: return ToolResult(false, "pixel_id required")
+                    meta.sendConversionsApiEvent(pix, "Lead", System.currentTimeMillis() / 1000, "system_generated", mapOf("content_name" to "[TEST] AndroidHarness CAPI probe"))
+                }
                 else -> return ToolResult(false, "unknown op: " + op)
             }
             ToolResult(true, out)
@@ -402,13 +434,25 @@ class MarketingMetaSyncTool(
 ) : Tool {
     override val name = "marketing_meta_sync"
     override val description = "Pull live Meta ad accounts, campaigns and last-30d insights into the local marketing DB (real Graph API calls; reports NOT_CONNECTED honestly when no token is stored)."
-    override val parametersSchema = Schema.obj(emptyMap())
+    override val parametersSchema = Schema.obj(mapOf(
+        "preset" to Schema.string("LAST_7_DAYS | LAST_30_DAYS | LAST_90_DAYS (insights only)"),
+        "sync_leads" to Schema.boolean("also pull Instant-Form leads from stored Page"),
+        "page_id" to Schema.string("Page id for lead sync (defaults to stored Page)"),
+    ))
     override val isReadOnly = false
 
     override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
         return try {
-            val report = com.androidharness.app.marketing.integrations.MetaSyncService(repo, connectors.meta).syncAll()
-            ToolResult(true, report.message)
+            val svc = com.androidharness.app.marketing.integrations.MetaSyncService(repo, connectors.meta)
+            val preset = runCatching {
+                com.androidharness.app.marketing.integrations.MetaSyncService.Preset.valueOf(str(args, "preset") ?: "LAST_30_DAYS")
+            }.getOrDefault(com.androidharness.app.marketing.integrations.MetaSyncService.Preset.LAST_30_DAYS)
+            val report = svc.syncAll(preset)
+            val leadsMsg = if (bool(args, "sync_leads")) {
+                val page = str(args, "page_id") ?: connectors.meta.let { "" }
+                if (page.isBlank()) "leads skipped: page_id required" else svc.syncLeads(page)
+            } else null
+            ToolResult(true, buildString { append(report.message); leadsMsg?.let { append("\n"); append(it) } })
         } catch (e: Exception) {
             ToolResult(false, "Meta sync failed: ${e.message ?: e.javaClass.simpleName}")
         }

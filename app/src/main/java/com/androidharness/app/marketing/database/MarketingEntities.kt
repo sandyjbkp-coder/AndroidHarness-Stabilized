@@ -54,13 +54,19 @@ data class MarketingCampaign(
 data class MarketingMetric(
     val campaignId: String,
     val date: String,                     // ISO yyyy-MM-dd
-    val impressions: Long = 0,
-    val clicks: Long = 0,
-    val spend: Double = 0.0,
-    val conversions: Long = 0,
-    val revenue: Double = 0.0,
-    val leads: Long = 0,
+    val impressions: Long? = null,
+    val clicks: Long? = null,
+    val spend: Double? = null,
+    val conversions: Long? = null,
+    val revenue: Double? = null,
+    val leads: Long? = null,
     val isDemo: Boolean = false,
+    // Phase 2 extensions (nullable: Meta may omit a metric; never fake 0)
+    val reach: Long? = null,
+    val ctr: Double? = null,
+    val cpc: Double? = null,
+    val cpm: Double? = null,
+    val costPerResult: Double? = null,
 )
 
 /** A captured lead, optionally attributed to a campaign. */

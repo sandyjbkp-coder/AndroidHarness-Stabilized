@@ -194,26 +194,215 @@ class MetaAdsConnector(
         adAccountId: String, since: String, until: String,
     ): List<CampaignInsight> {
         val token = requireToken()
-        val url = "$graphBaseUrl/$adAccountId/insights" +
-            "?time_range[since]=$since&time_range[until]=$until" +
-            "&fields=campaign_id,impressions,clicks,spend,conversions" +
-            "&access_token=$token"
-        val obj = http.getJson(url)
+        // level=campaign is REQUIRED: without it Meta returns one
+        // account-level row without campaign_id, which the old parser
+        // silently dropped — the root cause of zero synced metrics.
+        val fields = "campaign_id,impressions,reach,clicks,spend,ctr,cpc,cpm,conversions,cost_per_result,actions"
+        var url: String? = "$graphBaseUrl/$adAccountId/insights" +
+            "?fields=$fields&level=campaign" +
+            "&time_range[since]=$since&time_range[until]=$until" +
+            "&limit=500&access_token=$token"
+        val out = mutableListOf<CampaignInsight>()
+        var guard = 0
+        while (url != null && guard++ < 10) {
+            val obj = http.getJson(url)
+            val data = obj["data"] as? kotlinx.serialization.json.JsonArray ?: break
+            for (el in data) {
+                val o = el as? JsonObject ?: continue
+                val cid = o["campaign_id"]?.jsonPrimitive?.content ?: continue
+                fun num(key: String): Double? = o[key]?.jsonPrimitive?.content?.toDoubleOrNull()
+                fun lng(key: String): Long? = o[key]?.jsonPrimitive?.content?.toLongOrNull()
+                    ?: o[key]?.jsonPrimitive?.content?.toDoubleOrNull()?.toLong()
+                val convArr = o["conversions"] as? kotlinx.serialization.json.JsonArray
+                val conv = convArr?.sumOf { ((it as? JsonObject)?.get("value")?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0) }?.toLong()
+                val leadAction = (o["actions"] as? kotlinx.serialization.json.JsonArray)
+                    ?.firstOrNull { ((it as? JsonObject)?.get("action_type")?.jsonPrimitive?.content ?: "") == "lead" }
+                val leads = (leadAction as? JsonObject)?.get("value")?.jsonPrimitive?.content?.toLongOrNull()
+                val cprArr = o["cost_per_result"] as? kotlinx.serialization.json.JsonArray
+                val cprVals = (cprArr?.firstOrNull() as? JsonObject)?.get("values") as? kotlinx.serialization.json.JsonArray
+                val cpr = (cprVals?.firstOrNull() as? JsonObject)?.get("value")?.jsonPrimitive?.content?.toDoubleOrNull()
+                out += CampaignInsight(
+                    campaignId = cid,
+                    adAccountId = adAccountId,
+                    date = o["date_start"]?.jsonPrimitive?.content ?: since,
+                    impressions = lng("impressions"),
+                    clicks = lng("clicks"),
+                    spend = num("spend"),
+                    conversions = conv,
+                    reach = lng("reach"),
+                    ctr = num("ctr"),
+                    cpc = num("cpc"),
+                    cpm = num("cpm"),
+                    costPerResult = cpr,
+                    leads = leads,
+                )
+            }
+            val paging = obj["paging"] as? JsonObject
+            url = (paging?.get("next")?.jsonPrimitive?.content)?.takeIf { it.isNotBlank() }
+        }
+        return out
+    }
+
+    private fun requirePageToken(): String =
+        keys.metaPageAccessToken()?.takeIf { it.isNotBlank() }
+            ?: throw ConnectorNotConnectedException(id, "no Page access token stored (Settings \u2192 Marketing import)")
+
+    override suspend fun listLeadForms(pageId: String): List<String> {
+        val pt = requirePageToken()
+        val obj = http.getJson("$graphBaseUrl/$pageId/leadgen_forms?fields=id,name,status,leads_count&access_token=$pt")
+        return idsFrom(obj, pageId)
+    }
+
+    override suspend fun listFormLeads(formId: String, limit: Int): List<Map<String, String>> {
+        val pt = requirePageToken()
+        val obj = http.getJson("$graphBaseUrl/$formId/leads?fields=id,created_time,field_data&limit=$limit&access_token=$pt")
         val data = obj["data"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
         return data.mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
-            CampaignInsight(
-                campaignId = o["campaign_id"]?.jsonPrimitive?.content ?: return@mapNotNull null,
-                adAccountId = adAccountId,
-                date = since,
-                impressions = o["impressions"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
-                clicks = o["clicks"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
-                spend = o["spend"]?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0,
-                conversions = (o["conversions"] as? kotlinx.serialization.json.JsonArray)
-                    ?.sumOf { ((it as? JsonObject)?.get("value")?.jsonPrimitive?.content?.toDoubleOrNull() ?: 0.0) }?.toLong()
-                    ?: o["conversions"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
-            )
+            val fd = o["field_data"] as? kotlinx.serialization.json.JsonArray ?: return@mapNotNull null
+            val map = mutableMapOf<String, String>()
+            for (f in fd) {
+                val fo = f as? JsonObject ?: continue
+                val name = fo["name"]?.jsonPrimitive?.content ?: continue
+                val vals = fo["values"] as? kotlinx.serialization.json.JsonArray
+                map[name] = vals?.firstOrNull()?.jsonPrimitive?.content ?: ""
+            }
+            map["__lead_id"] = o["id"]?.jsonPrimitive?.content ?: ""
+            map["__created_time"] = o["created_time"]?.jsonPrimitive?.content ?: ""
+            map
         }
+    }
+
+    override suspend fun pixelDiagnostics(pixelId: String): String {
+        val token = requireToken()
+        val obj = http.getJson("$graphBaseUrl/$pixelId?fields=id,name,last_fired_time&access_token=$token")
+        return "pixel id=${obj["id"]?.jsonPrimitive?.content} name=${obj["name"]?.jsonPrimitive?.content} last_fired=${obj["last_fired_time"]?.jsonPrimitive?.content}"
+    }
+
+    override suspend fun sendConversionsApiEvent(
+        pixelId: String, eventName: String, eventTimeEpochSec: Long,
+        actionSource: String, customData: Map<String, Any?>,
+    ): String {
+        val capi = keys.metaCapiAccessToken()?.takeIf { it.isNotBlank() }
+            ?: throw ConnectorNotConnectedException(id, "no Conversions API token stored")
+        val custom = kotlinx.serialization.json.buildJsonObject {
+            customData.forEach { (k, v) ->
+                when (v) {
+                    is String -> put(k, v)
+                    is Number -> put(k, v.toDouble())
+                    is Boolean -> put(k, v)
+                    null -> Unit
+                    else -> put(k, v.toString())
+                }
+            }
+        }
+        val payload = buildJsonObject {
+            put("data", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.buildJsonObject {
+                put("event_name", eventName)
+                put("event_time", eventTimeEpochSec)
+                put("action_source", actionSource)
+                put("event_source_url", "")
+                put("custom_data", custom)
+            })))
+        }
+        val obj = http.postJson("$graphBaseUrl/$pixelId/events?access_token=$capi", payload)
+        return "CAPI $eventName -> $obj"
+    }
+
+    override suspend fun accountDetail(adAccountId: String): String {
+        val token = requireToken()
+        val obj = http.getJson("$graphBaseUrl/$adAccountId?fields=id,name,account_status,currency,timezone_name,business&access_token=$token")
+        return "account id=${obj["id"]?.jsonPrimitive?.content} name=${obj["name"]?.jsonPrimitive?.content} " +
+            "status=${obj["account_status"]?.jsonPrimitive?.content} currency=${obj["currency"]?.jsonPrimitive?.content} " +
+            "tz=${obj["timezone_name"]?.jsonPrimitive?.content}"
+    }
+
+    override suspend fun createAdSet(
+        adAccountId: String, campaignId: String, name: String,
+        dailyBudgetMinor: Long, paused: Boolean, targetingJson: String,
+    ): String {
+        val token = requireToken()
+        // NOTE: targetingJson is passed through verbatim when provided
+        // (caller builds targeting spec JSON); empty means broad default
+        // which Meta may reject without targeting — callers should supply.
+        val targeting = targetingJson.ifBlank { "{\"geo_locations\":{\"countries\":[\"IN\"]}}" }
+        // Live-verified spec (2026-12-15): LEAD_GENERATION campaigns on this
+        // account require billing_event + optimization_goal +
+        // destination_type ON_AD + bid_strategy + promoted_object page.
+        val payload = buildJsonObject {
+            put("name", name)
+            put("campaign_id", campaignId)
+            put("daily_budget", dailyBudgetMinor)
+            put("billing_event", "IMPRESSIONS")
+            put("optimization_goal", "LEAD_GENERATION")
+            put("destination_type", "ON_AD")
+            put("bid_strategy", "LOWEST_COST_WITHOUT_CAP")
+            put("promoted_object", buildJsonObject {
+                put("page_id", keys.metaPageId() ?: "")
+                put("smart_pse_enabled", false)
+            })
+            put("status", if (paused) "PAUSED" else "ACTIVE")
+            put("targeting", kotlinx.serialization.json.Json.parseToJsonElement(targeting))
+            put("access_token", token)
+        }
+        val obj = http.postJson("$graphBaseUrl/$adAccountId/adsets", payload)
+        return obj["id"]?.jsonPrimitive?.content
+            ?: throw IllegalStateException("Meta createAdSet returned no id: $obj")
+    }
+
+    override suspend fun createAd(adAccountId: String, adSetId: String, name: String, adCreativeId: String, paused: Boolean): String {
+        val token = requireToken()
+        val payload = buildJsonObject {
+            put("name", name)
+            put("adset_id", adSetId)
+            put("creative", buildJsonObject { put("creative_id", adCreativeId) })
+            put("status", if (paused) "PAUSED" else "ACTIVE")
+            put("access_token", token)
+        }
+        val obj = http.postJson("$graphBaseUrl/$adAccountId/ads", payload)
+        return obj["id"]?.jsonPrimitive?.content
+            ?: throw IllegalStateException("Meta createAd returned no id: $obj")
+    }
+
+    override suspend fun createAdCreative(
+        adAccountId: String, name: String, link: String, message: String, headline: String,
+        leadGenFormId: String,
+    ): String {
+        val token = requireToken()
+        val payload = buildJsonObject {
+            put("name", name)
+            put("object_story_spec", buildJsonObject {
+                put("page_id", keys.metaPageId() ?: "")
+                put("link_data", buildJsonObject {
+                    put("link", link); put("message", message); put("name", headline)
+                    if (leadGenFormId.isNotBlank()) {
+                        put("call_to_action", buildJsonObject {
+                            put("type", "SIGN_UP")
+                            put("value", buildJsonObject { put("lead_gen_form_id", leadGenFormId) })
+                        })
+                    }
+                })
+            })
+            put("access_token", token)
+        }
+        val obj = http.postJson("$graphBaseUrl/$adAccountId/adcreatives", payload)
+        return obj["id"]?.jsonPrimitive?.content
+            ?: throw IllegalStateException("Meta createAdCreative returned no id: $obj")
+    }
+
+    override suspend fun setObjectStatus(objectId: String, status: String): Boolean {
+        val token = requireToken()
+        val payload = buildJsonObject { put("status", status); put("access_token", token) }
+        val obj = http.postJson("$graphBaseUrl/$objectId", payload)
+        return obj["success"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true
+    }
+
+    override suspend fun duplicateCampaign(campaignId: String): String {
+        val token = requireToken()
+        val payload = buildJsonObject { put("access_token", token) }
+        val obj = http.postJson("$graphBaseUrl/$campaignId/copied_campaigns", payload)
+        return obj["id"]?.jsonPrimitive?.content
+            ?: throw IllegalStateException("Meta duplicateCampaign returned no id: $obj")
     }
 
     /** Mutating Meta actions ALWAYS require an APPROVED approval row id. */
@@ -485,6 +674,7 @@ private class NullMarketingDao : com.androidharness.app.marketing.database.Marke
     override suspend fun deleteMetric(campaignId: String, date: String) {}
     override fun leadsFlow(includeDemo: Boolean, limit: Int) = kotlinx.coroutines.flow.flowOf(emptyList<com.androidharness.app.marketing.database.MarketingLead>())
     override suspend fun lead(rowId: Long) = null
+    override suspend fun leadByExternal(externalId: String) = null
     override suspend fun leadsForCampaign(campaignId: String) = emptyList<com.androidharness.app.marketing.database.MarketingLead>()
     override suspend fun searchLeads(q: String, includeDemo: Boolean, limit: Int) = emptyList<com.androidharness.app.marketing.database.MarketingLead>()
     override suspend fun insertLead(l: com.androidharness.app.marketing.database.MarketingLead) = 0L

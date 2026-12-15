@@ -120,7 +120,7 @@ class MarketingAgentEngine(
                         is MarketingInsightsRules.Alert.CreativeFatigueSuspected ->
                             Triple(
                                 "Possible creative fatigue",
-                                "CTR ${(insight.ctr * 100).format2()}% over ${insight.impressions} impressions is below 0.5%. Refresh creative.",
+                                "CTR ${((insight.computedCtr ?: 0.0) * 100).format2()}% over ${insight.impressions} impressions is below 0.5%. Refresh creative.",
                                 "WARN",
                             )
                     }
@@ -374,11 +374,11 @@ class MarketingAgentEngine(
                 appendLine("- Scope: ${if (includeDemo) "including demo data" else "real data only"}")
                 appendLine("- Campaigns: ${campaigns.size} · Leads: ${summary.leadCount} (${summary.reachableLeadCount} reachable)")
                 appendLine("- Spend: ${summary.totalSpend.format2()} · Impressions: ${summary.totalImpressions} · Clicks: ${summary.totalClicks}")
-                appendLine("- Conversions: ${summary.totalConversions} · Blended CTR: ${(summary.blendedCtr * 100).format2()}% · Blended CPL: ${summary.blendedCpl?.format2() ?: "n/a"}")
+                appendLine("- Conversions: ${summary.totalConversions} · Blended CTR: ${((summary.blendedCtr ?: 0.0) * 100).format2()}% · Blended CPL: ${summary.blendedCpl?.format2() ?: "n/a"}")
                 appendLine()
                 appendLine("## Top campaigns by spend")
                 if (top.isEmpty()) appendLine("- (no data)")
-                for (t in top) appendLine("- ${t.campaignId}: spend ${t.spend.format2()}, conv ${t.conversions}, CPL ${t.costPerConversion?.format2() ?: "n/a"}")
+                for (t in top) appendLine("- ${t.campaignId}: spend ${(t.spend ?: 0.0).format2()}, conv ${t.conversions}, CPL ${t.costPerConversion?.format2() ?: "n/a"}")
             }
             val reportId = repo.addReport(kind, title, body, includeDemo = includeDemo, isDemo = false)
             val (narration, attempted) = narrate(

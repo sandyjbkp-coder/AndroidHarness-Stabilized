@@ -79,8 +79,10 @@ class MetaSyncService(
 ) {
     data class SyncReport(val adAccounts: Int, val campaigns: Int, val insights: Int, val message: String)
 
-    /** Pull ad accounts → campaigns → insights (last 30d) into Room. */
-    suspend fun syncAll(): SyncReport {
+    enum class Preset(val days: Int) { LAST_7_DAYS(7), LAST_30_DAYS(30), LAST_90_DAYS(90) }
+
+    /** Pull ad accounts → campaigns → campaign insights into Room. */
+    suspend fun syncAll(preset: Preset = Preset.LAST_30_DAYS): SyncReport {
         val diag = meta.diagnose()
         if (diag.state != ConnectorState.CONNECTED) {
             return SyncReport(0, 0, 0, "Meta not connected: ${diag.detail}")
@@ -89,31 +91,80 @@ class MetaSyncService(
         var campaigns = 0
         var insights = 0
         val until = java.time.LocalDate.now().toString()
-        val since = java.time.LocalDate.now().minusDays(30).toString()
+        val since = java.time.LocalDate.now().minusDays(preset.days.toLong()).toString()
         for (account in accounts) {
+            // Normalize: Graph ids come back as "act_..." — keep as-is for
+            // API calls; DB campaign externalId stores the raw numeric id.
             for (cid in meta.listCampaigns(account)) {
                 repo.upsertCampaignByExternal(
                     com.androidharness.app.marketing.database.MarketingCampaign(
                         id = "meta-$cid", name = cid, adAccountId = account,
-                        externalId = cid, isDemo = false,
+                        externalId = cid, isDemo = false, source = "meta",
                         createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(),
                     )
                 )
                 campaigns++
             }
-            val rows = meta.fetchInsights(account, since, until)
+            // Campaign-level insights (level=campaign inside fetchInsights).
+            // Per-account failures are isolated: one bad account must not
+            // abort the whole sync.
+            val rows = runCatching { meta.fetchInsights(account, since, until) }
+                .onFailure { android.util.Log.w("MetaSync", "insights failed for $account: ${it.message}") }
+                .getOrDefault(emptyList())
             for (ins in rows) {
+                // Ensure parent campaign row exists (FK campaignId -> campaigns.id);
+                // insights may reference campaigns outside the first page.
+                repo.upsertCampaignByExternal(
+                    com.androidharness.app.marketing.database.MarketingCampaign(
+                        id = "meta-${ins.campaignId}", name = ins.campaignId, adAccountId = account,
+                        externalId = ins.campaignId, isDemo = false, source = "meta",
+                        createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(),
+                    )
+                )
                 repo.upsertMetric(
                     com.androidharness.app.marketing.database.MarketingMetric(
-                        campaignId = "meta-${ins.campaignId}", date = until,
+                        campaignId = "meta-${ins.campaignId}", date = ins.date,
                         impressions = ins.impressions, clicks = ins.clicks,
                         spend = ins.spend, conversions = ins.conversions, revenue = ins.revenue,
+                        leads = ins.leads, reach = ins.reach, ctr = ins.ctr,
+                        cpc = ins.cpc, cpm = ins.cpm, costPerResult = ins.costPerResult,
                     )
                 )
                 insights++
             }
         }
         return SyncReport(accounts.size, campaigns, insights,
-            "Synced ${accounts.size} ad accounts, $campaigns campaigns, $insights insight rows (30d)")
+            "Synced ${accounts.size} ad accounts, $campaigns campaigns, $insights insight rows (${preset.name.lowercase().replace('_',' ')})")
+    }
+
+    /** Pull Instant-Form leads from the connected Page into Room (deduped by externalId). */
+    suspend fun syncLeads(pageId: String): String {
+        val diag = meta.diagnose()
+        if (diag.state != ConnectorState.CONNECTED) return "Meta not connected: ${diag.detail}"
+        val forms = meta.listLeadForms(pageId)
+        var added = 0
+        var seen = 0
+        for (formId in forms) {
+            val leads = runCatching { meta.listFormLeads(formId) }
+                .onFailure { android.util.Log.w("MetaSync", "leads failed for form $formId: ${it.message}") }
+                .getOrDefault(emptyList())
+            for (lead in leads) {
+                seen++
+                val extId = lead["__lead_id"].orEmpty()
+                if (extId.isBlank()) continue
+                if (repo.leadByExternal(extId) != null) continue
+                val name = lead["full_name"] ?: lead["name"] ?: ""
+                val email = lead["email_address"] ?: lead["email"] ?: ""
+                val phone = lead["phone_number"] ?: lead["phone"] ?: ""
+                repo.addLead(
+                    name = name.ifBlank { email.substringBefore('@') },
+                    phone = phone, email = email, source = "meta_ads",
+                    notes = "form=$formId created=${lead["__created_time"]}",
+                    externalId = extId,
+                )
+                added++
+            }
+        }
+        return "Lead forms=${forms.size} leads_seen=$seen new=$added (deduped by externalId)"
     }
 }

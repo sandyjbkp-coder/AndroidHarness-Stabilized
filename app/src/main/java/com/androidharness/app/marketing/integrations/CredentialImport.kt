@@ -42,6 +42,9 @@ object CredentialImport {
         val appId = str("appId")
         if (token.isNotBlank()) keys.putMetaAccessToken(token)
         if (appId.isNotBlank()) keys.putMetaAppId(appId)
+        str("pageAccessToken").takeIf { it.isNotBlank() }?.let { keys.putMetaPageAccessToken(it) }
+        str("pixelId").takeIf { it.isNotBlank() }?.let { keys.putMetaPixelId(it) }
+        str("pageId").takeIf { it.isNotBlank() }?.let { keys.putMetaPageId(it) }
 
         // Read-back verification through the secure interface (lengths only).
         val backToken = keys.metaAccessToken()

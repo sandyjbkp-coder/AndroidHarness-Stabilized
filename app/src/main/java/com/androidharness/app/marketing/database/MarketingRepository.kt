@@ -62,18 +62,24 @@ class MarketingRepository(private val dao: MarketingDao) {
         val all = dao.metricsFor(campaignId, 3650)
         val rows = if (includeDemo) all else all.filter { !it.isDemo }
         return Totals(
-            impressions = rows.sumOf { it.impressions },
-            clicks = rows.sumOf { it.clicks },
-            spend = rows.sumOf { it.spend },
-            conversions = rows.sumOf { it.conversions },
-            revenue = rows.sumOf { it.revenue },
-            leads = rows.sumOf { it.leads },
+            impressions = rows.sumOf { it.impressions ?: 0 },
+            clicks = rows.sumOf { it.clicks ?: 0 },
+            spend = rows.sumOf { it.spend ?: 0.0 },
+            conversions = rows.sumOf { it.conversions ?: 0 },
+            revenue = rows.sumOf { it.revenue ?: 0.0 },
+            leads = rows.sumOf { it.leads ?: 0 },
+            reach = rows.mapNotNull { it.reach }.takeIf { it.isNotEmpty() }?.sum(),
+            hasData = rows.isNotEmpty(),
         )
     }
 
     data class Totals(
         val impressions: Long, val clicks: Long, val spend: Double,
         val conversions: Long, val revenue: Double, val leads: Long,
+        /** Null = Meta did not report reach for any row (never faked as 0). */
+        val reach: Long? = null,
+        /** False when no metric rows exist at all (empty state, not zeros). */
+        val hasData: Boolean = true,
     ) {
         val ctr: Double get() = if (impressions > 0) clicks.toDouble() / impressions else 0.0
         val cpl: Double? get() = if (conversions > 0) spend / conversions else null
@@ -85,6 +91,7 @@ class MarketingRepository(private val dao: MarketingDao) {
         dao.leadsFlow(includeDemo, limit)
 
     suspend fun lead(rowId: Long): MarketingLead? = dao.lead(rowId)
+    suspend fun leadByExternal(externalId: String): MarketingLead? = dao.leadByExternal(externalId)
     suspend fun leadsForCampaign(campaignId: String): List<MarketingLead> = dao.leadsForCampaign(campaignId)
     suspend fun searchLeads(q: String, includeDemo: Boolean = false): List<MarketingLead> =
         dao.searchLeads(q.trim(), includeDemo)

@@ -77,7 +77,7 @@ class LlmBackedMarketingModelRouter(
     override suspend fun generateReport(request: MarketingModelRouter.ReportRequest): MarketingModelRouter.TextResponse {
         val context = buildString {
             append("Title: ").append(request.title).append("\n\n")
-            request.insights.take(100).forEach { append("- ${it.campaignId}: spend=${it.spend} conv=${it.conversions} ctr=${"%.2f".format(it.ctr * 100)}%\n") }
+            request.insights.take(100).forEach { append("- ${it.campaignId}: spend=${it.spend} conv=${it.conversions} ctr=${"%.2f".format((it.ctr ?: it.computedCtr ?: 0.0) * 100)}%\n") }
         }
         return completeText("Write a short marketing report with headings and bullet findings.", context, 2048)
     }

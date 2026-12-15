@@ -23,11 +23,11 @@ class MarketingFoundationTest {
 
     @Test
     fun insightDerivedMetrics() {
-        assertEquals(0.012, sample.ctr, 1e-9)
+        assertEquals(0.012, sample.computedCtr!!, 1e-9)
         assertEquals(1250.0, sample.costPerConversion!!, 1e-9)
         assertEquals(1.8, sample.roas!!, 1e-9)
         val empty = CampaignInsight(campaignId = "c2", adAccountId = "a", date = "2026-12-01")
-        assertEquals(0.0, empty.ctr, 1e-9)
+        assertNull(empty.computedCtr)
         assertNull(empty.costPerConversion)
         assertNull(empty.roas)
     }

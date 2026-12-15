@@ -405,7 +405,7 @@ interface HarnessDao {
         com.androidharness.app.marketing.database.MarketingSyncQueueItem::class,
         com.androidharness.app.marketing.database.MarketingKbDoc::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -417,6 +417,38 @@ abstract class AppDatabase : RoomDatabase() {
          * v14 -> v15: Marketing Intelligence System tables (Phase 1).
          * Non-destructive: CREATE TABLE/INDEX only; existing chat tables untouched.
          */
+        /**
+         * v15 -> v16: Phase-2 metric columns on marketing_metrics are
+         * nullable (reach/ctr/cpc/cpm/costPerResult) and the base metric
+         * columns become nullable so unavailable Meta metrics stay null
+         * instead of fake zeros. SQLite cannot drop NOT NULL in place, so
+         * the table is rebuilt preserving all rows.
+         */
+        val MIGRATION_15_16 = object : androidx.room.migration.Migration(15, 16) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `marketing_metrics` RENAME TO `marketing_metrics_old`")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `marketing_metrics` (" +
+                    "`campaignId` TEXT NOT NULL, `date` TEXT NOT NULL, " +
+                    "`impressions` INTEGER, `clicks` INTEGER, `spend` REAL, " +
+                    "`conversions` INTEGER, `revenue` REAL, `leads` INTEGER, " +
+                    "`isDemo` INTEGER NOT NULL, `reach` INTEGER, `ctr` REAL, " +
+                    "`cpc` REAL, `cpm` REAL, `costPerResult` REAL, " +
+                    "PRIMARY KEY(`campaignId`, `date`), " +
+                    "FOREIGN KEY(`campaignId`) REFERENCES `marketing_campaigns`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `marketing_metrics` " +
+                    "(`campaignId`,`date`,`impressions`,`clicks`,`spend`,`conversions`,`revenue`,`leads`,`isDemo`) " +
+                    "SELECT `campaignId`,`date`,`impressions`,`clicks`,`spend`,`conversions`,`revenue`,`leads`,`isDemo` FROM `marketing_metrics_old`"
+                )
+                db.execSQL("DROP TABLE `marketing_metrics_old`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_metrics_campaignId` ON `marketing_metrics` (`campaignId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_metrics_date` ON `marketing_metrics` (`date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_metrics_isDemo` ON `marketing_metrics` (`isDemo`)")
+            }
+        }
+
         val MIGRATION_14_15 = object : androidx.room.migration.Migration(14, 15) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 com.androidharness.app.marketing.database.MarketingMigrations.createAll(db)

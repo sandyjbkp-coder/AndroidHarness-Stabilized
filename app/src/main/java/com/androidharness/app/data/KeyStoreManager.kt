@@ -135,6 +135,16 @@ open class KeyStoreManager(context: Context) {
 
     fun metaAppId(): String? = prefs.getString(KEY_META_APP_ID, null)?.trim()?.ifBlank { null }
 
+    fun putMetaPageAccessToken(token: String) { prefs.edit().putString(KEY_META_PAGE_ACCESS, token.trim()).apply() }
+    fun metaPageAccessToken(): String? = prefs.getString(KEY_META_PAGE_ACCESS, null)?.trim()?.ifBlank { null }
+    fun removeMetaPageAccessToken() { prefs.edit().remove(KEY_META_PAGE_ACCESS).apply() }
+    fun putMetaCapiAccessToken(token: String) { prefs.edit().putString(KEY_META_CAPI_ACCESS, token.trim()).apply() }
+    fun metaCapiAccessToken(): String? = prefs.getString(KEY_META_CAPI_ACCESS, null)?.trim()?.ifBlank { null }
+    fun putMetaPixelId(id: String) { prefs.edit().putString(KEY_META_PIXEL, id.trim()).apply() }
+    fun metaPixelId(): String? = prefs.getString(KEY_META_PIXEL, null)?.trim()?.ifBlank { null }
+    fun putMetaPageId(id: String) { prefs.edit().putString(KEY_META_PAGE, id.trim()).apply() }
+    fun metaPageId(): String? = prefs.getString(KEY_META_PAGE, null)?.trim()?.ifBlank { null }
+
     fun removeMetaAppId() {
         prefs.edit().remove(KEY_META_APP_ID).apply()
     }
@@ -184,6 +194,10 @@ open class KeyStoreManager(context: Context) {
         const val KEY_GROQ_API = "groq_api_key"
         const val KEY_META_ACCESS = "meta_access_token"
         const val KEY_META_APP_ID = "meta_app_id"
+        const val KEY_META_PAGE_ACCESS = "meta_page_access_token"
+        const val KEY_META_CAPI_ACCESS = "meta_capi_access_token"
+        const val KEY_META_PIXEL = "meta_pixel_id"
+        const val KEY_META_PAGE = "meta_page_id"
         const val KEY_GOOGLE_ACCESS = "google_access_token"
         const val KEY_GOOGLE_REFRESH = "google_refresh_token"
         const val KEY_SHEETS_ID = "sheets_spreadsheet_id"
