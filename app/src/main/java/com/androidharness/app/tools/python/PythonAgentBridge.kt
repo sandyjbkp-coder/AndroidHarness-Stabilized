@@ -76,9 +76,13 @@ class PythonAgentBridge(
             // previously counted as a successful start. Candidates are
             // launched with LD_LIBRARY_PATH/PYTHONHOME set from their own
             // prefix, then probed with a short liveness wait.
+            // Scratch-prefix candidates first: the app-private
+            // files/linux/bin/python3 execve returns EACCES under app
+            // SELinux on device, so trying it first wastes the liveness
+            // window and previously masked the working candidates.
             val candidates = buildList {
-                add(pythonBin)
                 addAll(pythonCandidates(context))
+                add(pythonBin)
                 add("python3")
             }.distinct()
             var lastError: Exception? = null
@@ -137,7 +141,10 @@ class PythonAgentBridge(
             val existing = env["LD_LIBRARY_PATH"].orEmpty()
             env["LD_LIBRARY_PATH"] = if (existing.isEmpty()) libDir else "$libDir:$existing"
             env["PYTHONHOME"] = prefix.absolutePath
-            env["PYTHONPATH"] = agentRoot
+            // NOTE: do not set PYTHONPATH=agentRoot — agent/types.py shadows
+            // the stdlib `types` module and breaks interpreter startup with
+            // a circular ImportError. bridge.py receives agentRoot as argv
+            // and sets up sys.path itself.
         }
         process = pb.start()
             writer = OutputStreamWriter(process!!.outputStream, "UTF-8")
