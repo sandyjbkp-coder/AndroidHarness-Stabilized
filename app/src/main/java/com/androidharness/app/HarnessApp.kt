@@ -72,7 +72,7 @@ class HarnessApp : Application() {
         try {
             val destRoot = File(filesDir, "agent").canonicalFile
             destRoot.mkdirs()
-            copyAssetTree("python-agent", destRoot)
+            copyAssetTree("python-agent", destRoot, destRoot)
             File(destRoot, "bridge.py").apply {
                 if (exists()) setExecutable(true, false)
             }
@@ -89,10 +89,12 @@ class HarnessApp : Application() {
      *  - File: copy bytes, overwriting any previous deployment of that file.
      *
      * Destination paths are canonicalized and required to stay inside
-     * [destDir]'s tree, so a hostile asset name (`../`, absolute) can never
-     * write outside the app-private agent directory.
+     * [allowedRoot] (the app-private agent directory passed from
+     * [deployPythonAgentAssets]), so a hostile asset name (`../`, absolute)
+     * can never write outside it. Entry names are additionally rejected when
+     * they contain path separators, which AssetManager listings never do.
      */
-    private fun copyAssetTree(assetPath: String, destDir: File) {
+    private fun copyAssetTree(assetPath: String, destDir: File, allowedRoot: File) {
         val entries = runCatching { assets.list(assetPath) }.getOrNull().orEmpty()
         if (entries.isNotEmpty()) {
             destDir.mkdirs()
@@ -101,31 +103,32 @@ class HarnessApp : Application() {
                     android.util.Log.w(TAG, "Skipping unsafe asset entry '$entry' in $assetPath")
                     continue
                 }
-                copyAssetTree("$assetPath/$entry", File(destDir, entry))
+                copyAssetTree("$assetPath/$entry", File(destDir, entry), allowedRoot)
             }
             return
         }
         // Empty listing: either an empty directory or a regular file. Opening
         // as a file fails for directories, which is how the two are told apart.
-        val canonicalDest = File(destDir.parentFile, destDir.name).canonicalFile
-        val allowedRoot = generateSequence(destDir) { it.parentFile }
-            .lastOrNull()?.canonicalFile ?: destDir.canonicalFile
-        if (!canonicalDest.path.startsWith(allowedRoot.path + File.separator) &&
-            canonicalDest.path != allowedRoot.path
+        val canonicalDest = destDir.canonicalFile
+        val rootPath = allowedRoot.canonicalFile.path
+        if (canonicalDest.path != rootPath &&
+            !canonicalDest.path.startsWith(rootPath + File.separator)
         ) {
             android.util.Log.w(TAG, "Skipping asset escaping destination: $assetPath -> $canonicalDest")
             return
         }
-        runCatching {
+        val copied = runCatching {
             assets.open(assetPath).use { input ->
                 destDir.parentFile?.mkdirs()
                 FileOutputStream(destDir).use { out -> input.copyTo(out) }
             }
             destDir.setReadable(true, false)
             if (destDir.name.endsWith(".py")) destDir.setExecutable(true, false)
-        }.onFailure { e ->
+            true
+        }
+        if (copied.isFailure) {
             // Most likely an empty asset directory: mirror it, don't fail.
-            android.util.Log.d(TAG, "Asset $assetPath treated as directory ($e); creating empty dir")
+            android.util.Log.d(TAG, "Asset $assetPath treated as directory (${copied.exceptionOrNull()}); creating empty dir")
             destDir.mkdirs()
         }
     }

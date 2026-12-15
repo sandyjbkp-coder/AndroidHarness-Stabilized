@@ -79,7 +79,15 @@ class ToolRegistry(private val tools: List<Tool>) {
             marketingConnectors: com.androidharness.app.marketing.integrations.ConnectorRegistry? = null,
         ): ToolRegistry {
             val bridge = PythonAgentBridge.createDefault(appContext!!)
-            bridge.start()
+            // Optional feature: a failed bridge start (no su/python on this
+            // device) must not abort registry/AppContainer initialization.
+            // PythonAgentTool stays registered and reports per-call FAIL.
+            if (!bridge.start()) {
+                android.util.Log.w(
+                    "ToolRegistry",
+                    "PythonAgentBridge unavailable; python_agent tool will report FAIL",
+                )
+            }
             val baseTools = mutableListOf<Tool>(
                 ListDirTool(),
                 ReadFileTool(),

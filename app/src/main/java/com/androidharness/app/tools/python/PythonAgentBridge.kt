@@ -52,10 +52,22 @@ class PythonAgentBridge(
     private var reader: BufferedReader? = null
     private var readerJob: Job? = null
 
-    /** Start the bridge subprocess. Throws if it cannot start. */
-    fun start() {
-        if (process != null) return
-        try {
+    /** True once the subprocess is running and IO streams are wired. */
+    val isRunning: Boolean
+        get() = process != null && writer != null
+
+    /**
+     * Start the bridge subprocess.
+     *
+     * @return true when the bridge is running; false when it could not start
+     * (no `su` binary, missing python/bridge script, ...) — logged and
+     * reported, never thrown. The python-agent is an optional feature: its
+     * absence must degrade to clear per-call FAIL results, not crash app
+     * startup (this runs synchronously from Application/ToolRegistry init).
+     */
+    fun start(): Boolean {
+        if (process != null) return true
+        return try {
             val cmd = listOf("su", "-c", "$pythonBin $bridgeScript $agentRoot")
             Log.i(TAG, "starting bridge: $cmd")
             process = Runtime.getRuntime().exec(cmd.toTypedArray())
@@ -92,10 +104,11 @@ class PythonAgentBridge(
                 }
                 Log.i(TAG, "bridge reader ended")
             }
+            true
         } catch (e: Exception) {
-            Log.e(TAG, "bridge start failed", e)
+            Log.e(TAG, "bridge start failed (python-agent unavailable)", e)
             stop()
-            throw IllegalStateException("Could not start Python agent bridge", e)
+            false
         }
     }
 
@@ -105,6 +118,13 @@ class PythonAgentBridge(
         args: Map<String, Any?> = emptyMap(),
         timeoutMs: Long = 30_000,
     ): PythonAgentResult {
+        if (!isRunning) {
+            return PythonAgentResult(
+                ok = false,
+                status = "FAIL",
+                error = "python-agent bridge not running (start failed: check su/python availability)",
+            )
+        }
         val id = reqId.incrementAndGet().toString()
         val deferred = CompletableDeferred<String>()
         pending[id] = deferred
