@@ -361,6 +361,45 @@ class MarketingConnectorStatusTool(private val connectors: ConnectorRegistry) : 
     }
 }
 
+class MarketingMetaSyncTool(
+    private val repo: MarketingRepository,
+    private val connectors: ConnectorRegistry,
+) : Tool {
+    override val name = "marketing_meta_sync"
+    override val description = "Pull live Meta ad accounts, campaigns and last-30d insights into the local marketing DB (real Graph API calls; reports NOT_CONNECTED honestly when no token is stored)."
+    override val parametersSchema = Schema.obj(emptyMap())
+    override val isReadOnly = false
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        return try {
+            val report = com.androidharness.app.marketing.integrations.MetaSyncService(repo, connectors.meta).syncAll()
+            ToolResult(true, report.message)
+        } catch (e: Exception) {
+            ToolResult(false, "Meta sync failed: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+}
+
+class MarketingExecuteApprovalsTool(
+    private val repo: MarketingRepository,
+    private val connectors: ConnectorRegistry,
+) : Tool {
+    override val name = "marketing_execute_approvals"
+    override val description = "Execute all APPROVED marketing approvals (SET_BUDGET/SET_STATUS to Meta, PUSH_LEAD to CRM). PENDING rows are never executed; failures are recorded with reasons."
+    override val parametersSchema = Schema.obj(emptyMap())
+    override val isReadOnly = false
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        return try {
+            val results = com.androidharness.app.marketing.integrations.MarketingApprovalExecutor(repo, connectors).executeApproved()
+            if (results.isEmpty()) ToolResult(true, "No APPROVED approvals waiting.")
+            else ToolResult(results.all { it.ok }, results.joinToString("\n") { "- #${it.approvalId}: ${if (it.ok) "OK" else "FAILED"} — ${it.message}" })
+        } catch (e: Exception) {
+            ToolResult(false, "Approval execution failed: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+}
+
 /** All marketing tools, ready for ToolRegistry registration. */
 fun marketingTools(repo: MarketingRepository, connectors: ConnectorRegistry): List<Tool> = listOf(
     MarketingCampaignSummaryTool(repo),
@@ -375,4 +414,6 @@ fun marketingTools(repo: MarketingRepository, connectors: ConnectorRegistry): Li
     MarketingDecideApprovalTool(repo),
     MarketingKnowledgeSearchTool(repo),
     MarketingConnectorStatusTool(connectors),
+    MarketingMetaSyncTool(repo, connectors),
+    MarketingExecuteApprovalsTool(repo, connectors),
 )

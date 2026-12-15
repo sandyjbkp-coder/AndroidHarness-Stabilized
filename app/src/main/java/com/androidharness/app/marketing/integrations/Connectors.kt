@@ -172,10 +172,37 @@ class MetaAdsConnector(
         val approval = repo.approval(approvalId)
             ?: throw ApprovalRequiredException("SET_BUDGET #$approvalId (not found)")
         check(approval.status == "APPROVED") { throw ApprovalRequiredException("SET_BUDGET #$approvalId status=${approval.status}") }
-        throw IllegalStateException(
-            "Budget change for $campaignId to $newDailyBudget is approved (#$approvalId) but the live Meta write " +
-                "is disabled in Phase 1 until Meta App Review grants ads_management. Recorded as pending execution."
-        )
+        val token = requireToken()
+        // Meta expects daily_budget in minor units (cents) for most accounts.
+        val minor = (newDailyBudget * 100).toLong()
+        val payload = buildJsonObject {
+            put("daily_budget", minor)
+            put("access_token", token)
+        }
+        val obj = http.postJson("$graphBaseUrl/$campaignId", payload)
+        val success = obj["success"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true
+        repo.markApprovalExecuted(approvalId, success, if (success) "Meta daily_budget=$minor set" else "Meta rejected budget write: $obj")
+        check(success) { "Meta budget write rejected for $campaignId: $obj" }
+        return "Meta campaign $campaignId daily_budget set to $newDailyBudget (approval #$approvalId executed)"
+    }
+
+    /** Pause/resume a Meta campaign. Same approval gate as budget writes. */
+    suspend fun setCampaignStatusGuarded(
+        repo: MarketingRepository, approvalId: Long, campaignId: String, paused: Boolean,
+    ): String {
+        val approval = repo.approval(approvalId)
+            ?: throw ApprovalRequiredException("SET_STATUS #$approvalId (not found)")
+        check(approval.status == "APPROVED") { throw ApprovalRequiredException("SET_STATUS #$approvalId status=${approval.status}") }
+        val token = requireToken()
+        val payload = buildJsonObject {
+            put("status", if (paused) "PAUSED" else "ACTIVE")
+            put("access_token", token)
+        }
+        val obj = http.postJson("$graphBaseUrl/$campaignId", payload)
+        val success = obj["success"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() == true
+        repo.markApprovalExecuted(approvalId, success, if (success) "Meta status=${if (paused) "PAUSED" else "ACTIVE"}" else "Meta rejected status write: $obj")
+        check(success) { "Meta status write rejected for $campaignId: $obj" }
+        return "Meta campaign $campaignId ${if (paused) "paused" else "activated"} (approval #$approvalId executed)"
     }
 }
 

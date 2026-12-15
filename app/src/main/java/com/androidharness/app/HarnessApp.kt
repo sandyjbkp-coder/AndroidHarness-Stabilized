@@ -166,6 +166,10 @@ class AppContainer(val appContext: Context) {
     val sessions = SessionRepository(db)
     /** Marketing Intelligence System repository (Phase 1, Room v15 tables). */
     val marketing = com.androidharness.app.marketing.database.MarketingRepository(db.marketingDao())
+        .also {
+            // Bind the real LLM-backed marketing router (active provider from Settings).
+            com.androidharness.app.marketing.core.MarketingModule.bindRouter(settings, providers)
+        }
     val chatBackup = ChatBackupManager(db, appContext)
     val snippets = com.androidharness.app.data.SnippetRepository(db.dao())
 

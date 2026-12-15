@@ -137,6 +137,9 @@ class MarketingRepository(private val dao: MarketingDao) {
     // ---- approvals ----
     fun approvals(): Flow<List<MarketingApproval>> = dao.approvalsFlow()
     suspend fun pendingApprovals(): List<MarketingApproval> = dao.approvalsByStatus("PENDING")
+    suspend fun approvedApprovals(): List<MarketingApproval> = dao.approvalsByStatus("APPROVED")
+    suspend fun campaignByExternal(externalId: String): MarketingCampaign? = dao.campaignByExternal(externalId)
+    suspend fun upsertCampaignByExternal(c: MarketingCampaign) = dao.upsertCampaign(c)
     suspend fun approval(rowId: Long): MarketingApproval? = dao.approval(rowId)
 
     suspend fun requestApproval(
