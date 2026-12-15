@@ -284,11 +284,98 @@ private fun KpiCard(label: String, value: String, modifier: Modifier = Modifier)
 
 @Composable
 private fun CampaignsTab(state: MarketingUiState, vm: MarketingDashboardViewModel) {
-    if (state.campaigns.isEmpty()) {
-        EmptyState("No campaigns", "Campaigns will appear here once synced from Meta Ads or created locally. Demo samples live under Settings → Load demo data.")
-        return
-    }
+    var objective by remember { mutableStateOf("") }
+    var campaignName by remember { mutableStateOf("") }
+    var budgetMinor by remember { mutableStateOf("50000") }
+    var mode by remember { mutableStateOf(com.androidharness.app.marketing.orchestration.ExecutionMode.APPROVAL) }
+    var primaryText by remember { mutableStateOf("") }
+    var headline by remember { mutableStateOf("") }
+    var privacyUrl by remember { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize().padding(12.dp)) {
+        item {
+            SectionCard("Launch campaign — one command") {
+                Text(
+                    "Builds campaign → ad set → creatives → lead form → ads via the orchestrator, then validates and (per mode) requests/publishes. DRAFT writes nothing. Objects start PAUSED; publish needs approval (or AUTONOMOUS within caps).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = objective, onValueChange = { objective = it },
+                    label = { Text("Objective (e.g. 30-day MBA admissions lead generation)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = campaignName, onValueChange = { campaignName = it },
+                    label = { Text("Campaign name") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = budgetMinor, onValueChange = { budgetMinor = it },
+                    label = { Text("Daily budget (minor units, e.g. 50000 = 500.00)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = primaryText, onValueChange = { primaryText = it },
+                    label = { Text("Primary text (verified facts only)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = headline, onValueChange = { headline = it },
+                    label = { Text("Headline") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = privacyUrl, onValueChange = { privacyUrl = it },
+                    label = { Text("Privacy policy URL (https://…)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("Execution mode: ${mode.name}", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    com.androidharness.app.marketing.orchestration.ExecutionMode.entries.forEach { m ->
+                        OutlinedButton(onClick = { mode = m }, enabled = mode != m) { Text(m.name) }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        vm.launchCampaign(
+                            com.androidharness.app.marketing.orchestration.CampaignPlanning.PlanRequest(
+                                objectiveText = objective,
+                                campaignName = campaignName,
+                                dailyBudgetMinor = budgetMinor.toLongOrNull() ?: 0L,
+                                primaryText = primaryText,
+                                headline = headline,
+                                privacyPolicyUrl = privacyUrl,
+                                mode = mode,
+                                publish = mode == com.androidharness.app.marketing.orchestration.ExecutionMode.AUTONOMOUS,
+                            )
+                        )
+                    },
+                    enabled = state.busyMessage == null,
+                ) { Text("Run launch [${mode.name}]") }
+                state.busyMessage?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, style = MaterialTheme.typography.bodySmall)
+                }
+                state.launchResult?.let { result ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(result, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        if (state.campaigns.isEmpty()) {
+            item {
+                EmptyState("No campaigns yet", "Synced campaigns will appear below. Demo samples live under Settings → Load demo data.")
+            }
+        }
         items(state.campaigns, key = { it.id }) { c ->
             val t = state.totals[c.id]
             SectionCard("${c.name}${if (c.isDemo) "  · DEMO" else ""}") {

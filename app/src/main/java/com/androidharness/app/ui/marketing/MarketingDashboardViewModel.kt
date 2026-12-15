@@ -39,6 +39,8 @@ data class MarketingUiState(
     val diagnostics: List<ConnectorDiagnostic> = emptyList(),
     val agentLog: List<AgentRunStatus> = emptyList(),
     val busyMessage: String? = null,
+    /** Phase 10.1 launcher output (rendered orchestrator result); null until first run. */
+    val launchResult: String? = null,
 )
 
 /**
@@ -217,6 +219,20 @@ class MarketingDashboardViewModel(
     fun generateReport(kind: String) = busy("Reporter generating…") {
         engine.runMarketingReporter(_state.value.includeDemo, kind)
     }
+
+    /**
+     * Phase 10.1 one-command launcher. Delegates entirely to
+     * [com.androidharness.app.marketing.orchestration.CampaignOrchestrator]
+     * (same path as the marketing_campaign_launch NL tool) — no duplicated
+     * campaign-creation logic here. Result text is stored for display
+     * (mode, stages, errors, created IDs, approval/publish, read-back).
+     */
+    fun launchCampaign(req: com.androidharness.app.marketing.orchestration.CampaignPlanning.PlanRequest) =
+        busy("Campaign launch [${req.mode.name}] running…") {
+            val result = com.androidharness.app.marketing.orchestration.CampaignOrchestrator(repo, connectors)
+                .launch(null, req)
+            _state.value = _state.value.copy(launchResult = result.render())
+        }
 
     // ---- approvals ----
     fun decideApproval(rowId: Long, approve: Boolean) = busy("Recording decision…") {

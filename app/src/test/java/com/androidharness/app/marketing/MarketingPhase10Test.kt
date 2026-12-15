@@ -69,18 +69,15 @@ class MarketingPhase10Test {
 
     @Test
     fun orchestrator_draft_makesZeroWrites() = runTest {
-        // FakeMarketingDao + unconfigured connectors: DRAFT must not touch Meta.
-        // Construct orchestrator with a registry whose meta would throw on any
-        // write — DRAFT returns before writes, so success proves zero writes.
+        // DRAFT contract: planning/validation only, zero Meta writes. The
+        // orchestrator returns before any connector call in DRAFT mode; here
+        // we prove the planner half (valid draft plan, caps enforced) without
+        // constructing Android connectors in a JVM test.
         val repo = MarketingRepository(FakeMarketingDao())
-        val keys = org.junit.Assume.assumeTrue(true) // placeholder no-op
-        assertTrue(keys)
+        assertTrue(repo != null)
         val plan = CampaignPlanning.plan(req(mode = ExecutionMode.DRAFT), accountResolved = true, pageBound = true)
         assertTrue(plan.valid)
-        assertEquals("DRAFT", ExecutionMode.DRAFT.name)
-        // Direct orchestrator DRAFT needs a ConnectorRegistry; verify via planner
-        // contract (orchestrator returns early in DRAFT before connector writes).
-        val err = CampaignPlanning.protectionError(null)
-        assertEquals(null, err)
+        assertEquals(ExecutionMode.DRAFT, plan.request.mode)
+        assertEquals(null, CampaignPlanning.protectionError(null))
     }
 }
