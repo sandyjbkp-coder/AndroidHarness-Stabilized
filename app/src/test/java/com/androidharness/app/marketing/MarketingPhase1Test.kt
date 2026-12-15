@@ -40,7 +40,7 @@ import org.junit.Test
  * androidTest (device-only); here the DAO is faked in-memory.
  */
 
-private class FakeMarketingDao : com.androidharness.app.marketing.database.MarketingDao {
+class FakeMarketingDao : com.androidharness.app.marketing.database.MarketingDao {
     val campaigns = mutableListOf<MarketingCampaign>()
     val metrics = mutableListOf<MarketingMetric>()
     val leads = mutableListOf<MarketingLead>()
