@@ -68,17 +68,51 @@ class PythonAgentBridge(
     fun start(): Boolean {
         if (process != null) return true
         return try {
-            // Prefer direct exec (works in app sandbox when python lives in
-            // app-private linux prefix); fall back to su only when needed.
-            // Previous code always used `su -c`, which fails with ENOENT on
-            // devices where su is not on the app process PATH.
-            val direct = java.io.File(pythonBin)
-            val cmd = if (direct.exists()) {
-                listOf(pythonBin, bridgeScript, agentRoot)
-            } else {
-                listOf("su", "-c", "$pythonBin $bridgeScript $agentRoot")
+            // Try each candidate python in order (direct exec first, su last).
+            // App-private files/linux/bin/python3 exists but execve returns
+            // EACCES under app SELinux on some devices, while the scratch
+            // prefix copy execs fine — so failure must fall through, not abort.
+            val candidates = buildList {
+                add(pythonBin)
+                addAll(pythonCandidates(context))
+                add("python3")
+            }.distinct()
+            var lastError: Exception? = null
+            var started = false
+            for (candidate in candidates) {
+                try {
+                    val cmd = if (candidate == "python3" || java.io.File(candidate).exists()) {
+                        listOf(candidate, bridgeScript, agentRoot)
+                    } else continue
+                    Log.i(TAG, "starting bridge via $candidate: $cmd")
+                    startWith(cmd)
+                    started = true
+                    break
+                } catch (e: Exception) {
+                    lastError = e
+                    Log.w(TAG, "bridge candidate failed: $candidate (${e.message})")
+                    stop()
+                }
             }
-            Log.i(TAG, "starting bridge: $cmd")
+            if (!started) {
+                try {
+                    Log.i(TAG, "starting bridge via su fallback")
+                    startWith(listOf("su", "-c", "$pythonBin $bridgeScript $agentRoot"))
+                    started = true
+                } catch (e: Exception) {
+                    lastError = e
+                }
+            }
+            check(started) { "all bridge candidates failed: ${lastError?.message}" }
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "bridge start failed (python-agent unavailable)", e)
+            stop()
+            false
+        }
+    }
+
+    private fun startWith(cmd: List<String>) {
             process = Runtime.getRuntime().exec(cmd.toTypedArray())
             writer = OutputStreamWriter(process!!.outputStream, "UTF-8")
             reader = BufferedReader(java.io.InputStreamReader(process!!.inputStream, "UTF-8"))
@@ -113,12 +147,6 @@ class PythonAgentBridge(
                 }
                 Log.i(TAG, "bridge reader ended")
             }
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "bridge start failed (python-agent unavailable)", e)
-            stop()
-            false
-        }
     }
 
     /** Send one operation and wait for its JSONL response. */
@@ -216,22 +244,20 @@ class PythonAgentBridge(
 
     companion object {
         /**
-         * Resolve python3 from candidates in order: app-private linux prefix
-         * (filesDir/linux/bin — deployed by LinuxEnvironment), then the
-         * shared-storage scratch prefix, then bare `python3` on PATH.
-         * The previous hardcoded /data/local/tmp path did not exist on most
-         * installs, which (combined with unconditional `su`) made the bridge
-         * unstartable even when a working python was present.
+         * All python3 candidates in priority order: shared-storage scratch
+         * prefix (execs under app SELinux) first, then app-private linux
+         * prefix, then bare `python3`. [resolvePython] picks the first
+         * existing one for display defaults; [start] tries them all.
          */
-        fun resolvePython(context: Context): String {
-            val candidates = listOf(
-                java.io.File(context.filesDir, "linux/bin/python3").absolutePath,
-                "/data/local/tmp/androidharness/${context.packageName}/linux/bin/python3",
-                "/data/local/tmp/androidharness/com.androidharness.app.ci.debug/linux/bin/python3",
-                "python3",
-            )
-            return candidates.firstOrNull { java.io.File(it).exists() } ?: candidates.last()
-        }
+        fun pythonCandidates(context: Context): List<String> = listOf(
+            "/data/local/tmp/androidharness/${context.packageName}/linux/bin/python3",
+            "/data/local/tmp/androidharness/com.androidharness.app.ci.debug/linux/bin/python3",
+            java.io.File(context.filesDir, "linux/bin/python3").absolutePath,
+            "python3",
+        )
+
+        fun resolvePython(context: Context): String =
+            pythonCandidates(context).firstOrNull { java.io.File(it).exists() } ?: "python3"
 
         /** Create a bridge using paths derived from the app's own filesDir. */
         fun createDefault(context: Context): PythonAgentBridge {
