@@ -81,7 +81,7 @@ class MetaSyncService(
 
     enum class Preset(val days: Int) { LAST_7_DAYS(7), LAST_30_DAYS(30), LAST_90_DAYS(90) }
 
-    /** Pull ad accounts → campaigns → campaign insights into Room. */
+    /** Pull ad accounts -> campaigns -> campaign insights into Room. */
     suspend fun syncAll(preset: Preset = Preset.LAST_30_DAYS): SyncReport {
         val diag = meta.diagnose()
         if (diag.state != ConnectorState.CONNECTED) {
@@ -90,12 +90,19 @@ class MetaSyncService(
         val accounts = meta.listAdAccounts()
         var campaigns = 0
         var insights = 0
+        var skipped = 0
         val until = java.time.LocalDate.now().toString()
         val since = java.time.LocalDate.now().minusDays(preset.days.toLong()).toString()
         for (account in accounts) {
-            // Normalize: Graph ids come back as "act_..." — keep as-is for
-            // API calls; DB campaign externalId stores the raw numeric id.
-            for (cid in meta.listCampaigns(account)) {
+            // Per-account isolation: one account without permission (HTTP 403
+            // #200 / #10) must never abort the whole sync. Each account's
+            // campaigns+insights are attempted independently; failures are
+            // counted as skipped and reported, not thrown.
+            val accountCampaigns = runCatching { meta.listCampaigns(account) }
+                .onFailure { android.util.Log.w("MetaSync", "campaigns skipped for $account: ${it.message}") }
+                .getOrDefault(emptyList())
+            if (accountCampaigns.isEmpty()) { skipped++; }
+            for (cid in accountCampaigns) {
                 repo.upsertCampaignByExternal(
                     com.androidharness.app.marketing.database.MarketingCampaign(
                         id = "meta-$cid", name = cid, adAccountId = account,
@@ -105,15 +112,10 @@ class MetaSyncService(
                 )
                 campaigns++
             }
-            // Campaign-level insights (level=campaign inside fetchInsights).
-            // Per-account failures are isolated: one bad account must not
-            // abort the whole sync.
             val rows = runCatching { meta.fetchInsights(account, since, until) }
-                .onFailure { android.util.Log.w("MetaSync", "insights failed for $account: ${it.message}") }
+                .onFailure { android.util.Log.w("MetaSync", "insights skipped for $account: ${it.message}") }
                 .getOrDefault(emptyList())
             for (ins in rows) {
-                // Ensure parent campaign row exists (FK campaignId -> campaigns.id);
-                // insights may reference campaigns outside the first page.
                 repo.upsertCampaignByExternal(
                     com.androidharness.app.marketing.database.MarketingCampaign(
                         id = "meta-${ins.campaignId}", name = ins.campaignId, adAccountId = account,
@@ -134,7 +136,8 @@ class MetaSyncService(
             }
         }
         return SyncReport(accounts.size, campaigns, insights,
-            "Synced ${accounts.size} ad accounts, $campaigns campaigns, $insights insight rows (${preset.name.lowercase().replace('_',' ')})")
+            "Synced ${accounts.size} ad accounts, $campaigns campaigns, $insights insight rows (${preset.name.lowercase().replace('_',' ')})" +
+                if (skipped > 0) "; $skipped account(s) skipped (no ads permission)" else "")
     }
 
     /** Pull Instant-Form leads from the connected Page into Room (deduped by externalId). */
