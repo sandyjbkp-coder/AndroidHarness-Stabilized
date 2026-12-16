@@ -99,6 +99,11 @@ jobs:
         id: phase10
         run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingPhase10Test" --no-daemon --stacktrace
 
+      # 3d. Error observability tests (full-error preservation + redaction)
+      - name: Error observability tests
+        id: observability
+        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingErrorObservabilityTest" --no-daemon --stacktrace
+
       # 4. Full APK build
       - name: APK build
         id: apk
@@ -193,6 +198,7 @@ jobs:
           PHASE1_RESULT: ${{ steps.phase1.outcome }}
           PHASE91_RESULT: ${{ steps.phase91.outcome }}
           PHASE10_RESULT: ${{ steps.phase10.outcome }}
+          OBSERVABILITY_RESULT: ${{ steps.observability.outcome }}
           APK_RESULT: ${{ steps.apk.outcome }}
           VERIFY_RESULT: ${{ steps.verify.outcome }}
           UPLOAD_RESULT: ${{ steps.upload_apk.outcome }}
@@ -208,6 +214,7 @@ jobs:
             echo "| Marketing Phase 1 tests | $PHASE1_RESULT |"
             echo "| Phase 9.1 regression tests | $PHASE91_RESULT |"
             echo "| Phase 10 tests | $PHASE10_RESULT |"
+            echo "| Error observability tests | $OBSERVABILITY_RESULT |"
             echo "| APK build | $APK_RESULT |"
             echo "| APK verification | $VERIFY_RESULT |"
             echo "| APK upload | $UPLOAD_RESULT |"

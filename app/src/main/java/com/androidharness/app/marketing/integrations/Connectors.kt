@@ -53,9 +53,82 @@ interface MarketingConnector {
     fun diagnose(): ConnectorDiagnostic
 }
 
+/**
+ * Phase 10.2 Option C: complete Graph API error, preserved for diagnosis.
+ * [summary] is safe for UI (short); [fullRedactedBody] is the COMPLETE
+ * server body with secrets/PII redacted — stored via [MarketingDiagnostics].
+ */
+class MarketingHttpException(
+    val httpStatus: Int,
+    val graphVersion: String?,
+    val endpoint: String,
+    val requestId: String?,
+    val fbtraceId: String?,
+    val fullRedactedBody: String,
+    val summary: String,
+) : IllegalStateException(summary)
+
+/** Restricted in-memory diagnostic ring buffer (last 50 full errors). Never holds raw tokens. */
+object MarketingDiagnostics {
+    private val lock = Any()
+    private val entries = mutableListOf<String>()
+
+    fun record(httpStatus: Int, graphVersion: String?, endpoint: String, requestId: String?, fbtraceId: String?, redactedBody: String) {
+        val line = "HTTP $httpStatus graph=$graphVersion endpoint=$endpoint request_id=$requestId fbtrace_id=$fbtraceId body=$redactedBody"
+        synchronized(lock) {
+            entries.add(line)
+            while (entries.size > 50) entries.removeAt(0)
+        }
+    }
+
+    fun recent(): List<String> = synchronized(lock) { entries.toList() }
+
+    /** Test-only reset hook. */
+    fun clearForTest() { synchronized(lock) { entries.clear() } }
+}
+
+/** Redact secrets/PII from an error body before ANY storage or throw. Pure — unit-tested. */
+object MarketingErrorRedactor {
+    private val SECRET_PATTERNS: List<Pair<Regex, String>> = listOf(
+        Regex("""(?i)(access_token|authorization|secret|password)["']?\s*[:=]\s*["'][^"']*["']""") to "$1: [REDACTED]",
+        Regex("""\bEA[A-Za-z0-9_\-]{20,}\b""") to "[REDACTED_TOKEN]",
+        Regex("""\b\d[\d\s\-]{7,}\d\b""") to "[REDACTED_NUMBER]",
+        Regex("""[\w.+-]+@[\w-]+\.[\w.]+""") to "[REDACTED_EMAIL]",
+    )
+
+    fun redact(text: String): String = SECRET_PATTERNS.fold(text) { acc, (re, rep) -> re.replace(acc, rep) }
+
+    fun field(body: String, name: String): String? = runCatching {
+        Json.parseToJsonElement(body).jsonObject["error"]?.jsonObject?.get(name)?.jsonPrimitive?.content
+    }.getOrNull()
+
+    fun sanitizeUrl(url: String): String =
+        url.replace(Regex("""(?i)access_token=[^&\s]+"""), "access_token=[REDACTED]")
+}
+
 /** HTTP helper shared by remote connectors (OkHttp, JSON, timeouts). */
 class MarketingHttp(private val client: OkHttpClient = OkHttpClient()) {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
+
+    private fun graphVersionOf(url: String): String? =
+        Regex("""graph\.facebook\.com/(v[\d.]+)""").find(url)?.groupValues?.getOrNull(1)
+
+    private fun endpointOf(url: String): String {
+        val noQuery = url.substringBefore('?')
+        val versionless = Regex("""graph\.facebook\.com/v[\d.]+""").replace(noQuery, "graph.facebook.com/{version}")
+        return MarketingErrorRedactor.sanitizeUrl(versionless)
+    }
+
+    private fun fail(resp: okhttp3.Response, body: String, url: String): Nothing {
+        val redacted = MarketingErrorRedactor.redact(body)
+        val fbtrace = MarketingErrorRedactor.field(body, "fbtrace_id")
+        val requestId = resp.header("x-fb-request-id") ?: resp.header("x-request-id")
+        val endpoint = endpointOf(url)
+        val version = graphVersionOf(url)
+        MarketingDiagnostics.record(resp.code, version, endpoint, requestId, fbtrace, redacted)
+        val summary = "HTTP ${resp.code}: ${redacted.take(300)}"
+        throw MarketingHttpException(resp.code, version, endpoint, requestId, fbtrace, redacted, summary)
+    }
 
     fun getJson(url: String, bearerToken: String? = null): JsonObject {
         val req = Request.Builder().url(url)
@@ -64,7 +137,7 @@ class MarketingHttp(private val client: OkHttpClient = OkHttpClient()) {
             .get().build()
         client.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
-            check(resp.isSuccessful) { "HTTP ${resp.code}: ${body.take(300)}" }
+            if (!resp.isSuccessful) fail(resp, body, url)
             return Json.parseToJsonElement(body).jsonObject
         }
     }
@@ -76,7 +149,7 @@ class MarketingHttp(private val client: OkHttpClient = OkHttpClient()) {
             .post(payload.toString().toRequestBody(jsonType)).build()
         client.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
-            check(resp.isSuccessful) { "HTTP ${resp.code}: ${body.take(300)}" }
+            if (!resp.isSuccessful) fail(resp, body, url)
             return Json.parseToJsonElement(body).jsonObject
         }
     }
@@ -88,7 +161,7 @@ class MarketingHttp(private val client: OkHttpClient = OkHttpClient()) {
             .patch(payload.toString().toRequestBody(jsonType)).build()
         client.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
-            check(resp.isSuccessful) { "HTTP ${resp.code}: ${body.take(300)}" }
+            if (!resp.isSuccessful) fail(resp, body, url)
             return Json.parseToJsonElement(body).jsonObject
         }
     }
