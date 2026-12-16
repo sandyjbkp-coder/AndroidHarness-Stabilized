@@ -25,6 +25,9 @@ interface CrmService {
     suspend fun searchLeads(query: String): List<Lead>
 }
 
+/** Phase 10.3: an accessible Facebook Page (display only — never carries tokens). */
+data class AccessiblePage(val id: String, val name: String)
+
 interface MetaAdsService {
     suspend fun listAdAccounts(): List<String>
     suspend fun listCampaigns(adAccountId: String): List<String>
@@ -32,6 +35,8 @@ interface MetaAdsService {
     suspend fun listAdSets(adAccountId: String): List<String>
     suspend fun listAds(adAccountId: String): List<String>
     suspend fun listPages(): List<String>
+    /** Phase 10.3: typed accessible Pages (id+name only; tokens never leave the connector). */
+    suspend fun listAccessiblePages(): List<AccessiblePage>
     suspend fun listPixels(adAccountId: String): List<String>
     suspend fun createCampaign(
         adAccountId: String, name: String, objective: String = "OUTCOME_LEADS", paused: Boolean = true,

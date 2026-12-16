@@ -180,6 +180,22 @@ class MetaAdsConnector(
         return idsFrom(http.getJson("$graphBaseUrl/me/accounts?fields=id,name&access_token=$token"), "me/accounts")
     }
 
+    /**
+     * Phase 10.3: typed accessible Pages for the picker. Uses the USER token
+     * (`/me/accounts`); page access tokens are never returned/logged — the
+     * Page-token exchange stays inside the app's existing credential flow.
+     */
+    override suspend fun listAccessiblePages(): List<AccessiblePage> {
+        val token = requireToken()
+        val obj = http.getJson("$graphBaseUrl/me/accounts?fields=id,name&limit=100&access_token=$token")
+        val data = obj["data"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+        return data.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val id = o["id"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            AccessiblePage(id = id, name = o["name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: id)
+        }
+    }
+
     override suspend fun listPixels(adAccountId: String): List<String> {
         val token = requireToken()
         val acct = lockAccount(adAccountId)
@@ -273,6 +289,8 @@ class MetaAdsConnector(
     }
 
     fun storedPageId(): String = keys.metaPageId()?.trim().orEmpty()
+    /** Phase 10.3 Bug 3: account the stored Page was bound under (null = unbound/legacy). */
+    fun storedPageBoundAccount(): String? = keys.metaPageBoundAccount()
     fun storedAccountId(): String = AdAccountContext.stored(keys).orEmpty()
     fun storedUseDefault(): Boolean = keys.useSavedDefaultAccount()
 

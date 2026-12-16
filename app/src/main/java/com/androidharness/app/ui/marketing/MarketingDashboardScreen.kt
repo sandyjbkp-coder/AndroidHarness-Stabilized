@@ -110,6 +110,18 @@ fun MarketingDashboardScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        // Phase 10.3 Bug 3: same persisted selection everywhere.
+                        Text(
+                            "Account: ${state.boundAccountId ?: "none selected"} · Page: ${state.boundPageId ?: "none selected"}" +
+                                (state.boundPageId?.let { pid ->
+                                    val stale = state.boundPageAccountId != null && state.boundAccountId != null &&
+                                        com.androidharness.app.marketing.integrations.AdAccountContext.normalize(state.boundPageAccountId) !=
+                                        com.androidharness.app.marketing.integrations.AdAccountContext.normalize(state.boundAccountId)
+                                    if (stale) " (STALE binding — re-select Page in Settings)" else ""
+                                } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (state.boundPageId == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 },
                 navigationIcon = {
