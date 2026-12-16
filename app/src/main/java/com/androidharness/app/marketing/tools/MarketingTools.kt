@@ -972,6 +972,26 @@ class MarketingDescribeObjectTool(
     }
 }
 
+/**
+ * Phase 10.2 forensics: read-only dump of the preserved MarketingDiagnostics
+ * ring buffer (full redacted Graph errors). Pure in-memory read — no Meta
+ * calls, no writes. Exists so complete error bodies are retrievable instead
+ * of relying on truncated UI cards.
+ */
+class MarketingDiagnosticsTool : Tool {
+    override val name = "marketing_diagnostics"
+    override val description =
+        "READ-ONLY: return preserved full Meta API error bodies from MarketingDiagnostics (HTTP status, graph version, endpoint, request_id, fbtrace_id, complete redacted body). No Meta calls."
+    override val parametersSchema = Schema.obj(emptyMap())
+    override val isReadOnly = true
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val lines = com.androidharness.app.marketing.integrations.MarketingDiagnostics.recent()
+        return if (lines.isEmpty()) ToolResult(true, "MarketingDiagnostics: empty (no preserved errors in this process).")
+        else ToolResult(true, "MarketingDiagnostics (${lines.size} entries, newest last):\n" + lines.joinToString("\n"))
+    }
+}
+
 /** All marketing tools, ready for ToolRegistry registration. */
 fun marketingTools(repo: MarketingRepository, connectors: ConnectorRegistry): List<Tool> = listOf(
     MarketingCampaignSummaryTool(repo),
@@ -994,4 +1014,5 @@ fun marketingTools(repo: MarketingRepository, connectors: ConnectorRegistry): Li
     MarketingCampaignLaunchTool(repo, connectors),
     MarketingAttachLeadAdTool(connectors),
     MarketingDescribeObjectTool(connectors),
+    MarketingDiagnosticsTool(),
 )
