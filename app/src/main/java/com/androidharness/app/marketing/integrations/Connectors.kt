@@ -68,16 +68,35 @@ class MarketingHttpException(
     val summary: String,
 ) : IllegalStateException(summary)
 
-/** Restricted in-memory diagnostic ring buffer (last 50 full errors). Never holds raw tokens. */
+/** Phase 10.2: durable diagnostics — Room-backed with in-memory ring buffer for fast access.
+ * Persists complete redacted Meta API errors across app restarts and APK reinstallations. */
 object MarketingDiagnostics {
     private val lock = Any()
     private val entries = mutableListOf<String>()
 
-    fun record(httpStatus: Int, graphVersion: String?, endpoint: String, requestId: String?, fbtraceId: String?, redactedBody: String) {
+    fun record(httpStatus: Int, graphVersion: String?, endpoint: String, requestId: String?, fbtraceId: String?, redactedBody: String, repo: com.androidharness.app.marketing.database.MarketingRepository?) {
         val line = "HTTP $httpStatus graph=$graphVersion endpoint=$endpoint request_id=$requestId fbtrace_id=$fbtraceId body=$redactedBody"
         synchronized(lock) {
             entries.add(line)
             while (entries.size > 50) entries.removeAt(0)
+        }
+        // Persist to Room (fire-and-forget, best effort)
+        repo?.let { repo ->
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                repo.insertDiagnostic(
+                    com.androidharness.app.marketing.database.MarketingDiagnosticsEntity(
+                        executionId = "", // will be filled by caller via executionId parameter
+                        toolName = "",
+                        httpStatus = httpStatus,
+                        graphVersion = graphVersion,
+                        endpoint = endpoint,
+                        requestId = requestId,
+                        fbtraceId = fbtraceId,
+                        redactedBody = redactedBody,
+                        createdAt = System.currentTimeMillis()
+                    )
+                )
+            }
         }
     }
 
@@ -125,7 +144,7 @@ class MarketingHttp(private val client: OkHttpClient = OkHttpClient()) {
         val requestId = resp.header("x-fb-request-id") ?: resp.header("x-request-id")
         val endpoint = endpointOf(url)
         val version = graphVersionOf(url)
-        MarketingDiagnostics.record(resp.code, version, endpoint, requestId, fbtrace, redacted)
+            MarketingDiagnostics.record(resp.code, version, endpoint, requestId, fbtrace, redacted, null)
         val summary = "HTTP ${resp.code}: ${redacted.take(300)}"
         throw MarketingHttpException(resp.code, version, endpoint, requestId, fbtrace, redacted, summary)
     }

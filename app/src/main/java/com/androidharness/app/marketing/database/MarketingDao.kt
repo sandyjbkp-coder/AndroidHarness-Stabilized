@@ -194,4 +194,14 @@ interface MarketingDao {
 
     @Query("SELECT * FROM marketing_kb_docs ORDER BY createdAt DESC")
     suspend fun allKbDocs(): List<MarketingKbDoc>
+
+    // Phase 10.2 durable diagnostics
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDiagnostic(d: MarketingDiagnosticsEntity): Long
+
+    @Query("SELECT * FROM marketing_diagnostics ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun recentDiagnostics(limit: Int = 50): List<MarketingDiagnosticsEntity>
+
+    @Query("DELETE FROM marketing_diagnostics")
+    suspend fun clearDiagnostics()
 }

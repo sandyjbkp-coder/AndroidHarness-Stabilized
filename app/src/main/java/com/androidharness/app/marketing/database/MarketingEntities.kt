@@ -175,6 +175,36 @@ data class MarketingSyncQueueItem(
     val updatedAt: Long,
 )
 
+/**
+ * Persisted diagnostic entry (complete redacted Meta API error).
+ * Survives app restarts and APK reinstallations.
+ */
+@Entity(
+    tableName = "marketing_diagnostics",
+    indices = [Index("executionId"), Index("createdAt")],
+)
+data class MarketingDiagnosticsEntity(
+    @PrimaryKey(autoGenerate = true) val rowId: Long = 0,
+    /** Correlation ID from DeterministicExecutor / tool call. */
+    val executionId: String,
+    /** Tool name that produced the error. */
+    val toolName: String,
+    /** HTTP status code (0 if none). */
+    val httpStatus: Int,
+    /** Graph API version (e.g. v21.0). */
+    val graphVersion: String?,
+    /** Sanitized endpoint path (no tokens). */
+    val endpoint: String,
+    /** Request ID (x-fb-request-id / x-request-id). */
+    val requestId: String?,
+    /** Facebook trace ID. */
+    val fbtraceId: String?,
+    /** Full Graph error body with tokens/PII redacted. */
+    val redactedBody: String,
+    /** ISO-8601 timestamp when recorded. */
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
 /** Local marketing knowledge base (FTS-free v1: keyword scored in Kotlin). */
 @Entity(
     tableName = "marketing_kb_docs",

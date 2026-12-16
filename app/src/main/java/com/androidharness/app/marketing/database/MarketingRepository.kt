@@ -257,4 +257,11 @@ class MarketingRepository(private val dao: MarketingDao) {
             .take(limit)
             .map { it.first }
     }
+
+    // Phase 10.2 durable diagnostics
+    suspend fun insertDiagnostic(d: com.androidharness.app.marketing.database.MarketingDiagnosticsEntity): Long =
+        dao.insertDiagnostic(d)
+
+    suspend fun recentDiagnostics(limit: Int = 50): List<com.androidharness.app.marketing.database.MarketingDiagnosticsEntity> =
+        dao.recentDiagnostics(limit)
 }

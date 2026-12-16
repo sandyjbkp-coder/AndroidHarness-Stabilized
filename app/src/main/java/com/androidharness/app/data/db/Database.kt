@@ -405,7 +405,7 @@ interface HarnessDao {
         com.androidharness.app.marketing.database.MarketingSyncQueueItem::class,
         com.androidharness.app.marketing.database.MarketingKbDoc::class,
     ],
-    version = 19,
+    version = 20,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -450,6 +450,30 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_metrics_isDemo` ON `marketing_metrics` (`isDemo`)")
             }
         }
+
+        /** v19 -> v20: durable marketing diagnostics table (marketing_diagnostics). */
+        val MIGRATION_19_20 = object : androidx.room.migration.Migration(19, 20) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+            CREATE TABLE IF NOT EXISTS `marketing_diagnostics` (
+              `rowId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `executionId` TEXT NOT NULL,
+              `toolName` TEXT NOT NULL,
+              `httpStatus` INTEGER NOT NULL,
+              `graphVersion` TEXT,
+              `endpoint` TEXT,
+              `requestId` TEXT,
+              `fbtraceId` TEXT,
+              `redactedBody` TEXT NOT NULL,
+              `createdAt` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_diagnostics_executionId` ON `marketing_diagnostics` (`executionId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_diagnostics_createdAt` ON `marketing_diagnostics` (`createdAt`)")
+    }
+}
 
         /** v17 -> v18: historical daily metric columns (additive, nullable). */
         val MIGRATION_17_18 = object : androidx.room.migration.Migration(17, 18) {
