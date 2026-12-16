@@ -303,7 +303,56 @@ private fun CampaignsTab(state: MarketingUiState, vm: MarketingDashboardViewMode
     var primaryText by remember { mutableStateOf("") }
     var headline by remember { mutableStateOf("") }
     var privacyUrl by remember { mutableStateOf("") }
+    // Phase 10.3 deterministic attach (existing approval-approved objects).
+    var attachAdsetId by remember { mutableStateOf("120251772505110629") }
+    var attachCampaignId by remember { mutableStateOf("120251772504730629") }
+    var attachFormId by remember { mutableStateOf("1647038573834691") }
+    var attachMessage by remember { mutableStateOf("Interested in learning more? Fill this short form and our admissions team will get back to you.") }
+    var attachHeadline by remember { mutableStateOf("Get in touch") }
     LazyColumn(Modifier.fillMaxSize().padding(12.dp)) {
+        item {
+            SectionCard("Attach Lead Ad — deterministic (no LLM)") {
+                Text(
+                    "Invokes marketing_attach_lead_ad directly with the exact arguments below. One tap = one run; duplicate taps ignored; never auto-retries. Creates at most one PAUSED ad on the existing ad set. Does not execute approval #19.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.OutlinedTextField(value = attachAdsetId, onValueChange = { attachAdsetId = it }, label = { Text("Ad set ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(value = attachCampaignId, onValueChange = { attachCampaignId = it }, label = { Text("Campaign ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(value = attachFormId, onValueChange = { attachFormId = it }, label = { Text("Instant Form ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(value = attachMessage, onValueChange = { attachMessage = it }, label = { Text("Primary text") }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(value = attachHeadline, onValueChange = { attachHeadline = it }, label = { Text("Headline") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(Modifier.height(8.dp))
+                val previewArgs = kotlinx.serialization.json.buildJsonObject {
+                    put("ad_account_id", state.boundAccountId ?: "")
+                    put("adset_id", attachAdsetId.trim())
+                    put("campaign_id", attachCampaignId.trim())
+                    put("lead_form_id", attachFormId.trim())
+                    put("creative_name", "AH corrected lead creative")
+                    put("message", attachMessage.trim())
+                    put("headline", attachHeadline.trim())
+                }
+                Text(
+                    "Argument preview (exact, sorted): " + com.androidharness.app.marketing.orchestration.DeterministicExecutor.serializeSorted(previewArgs),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { vm.attachLeadAd(previewArgs) },
+                    enabled = !state.attachRunning && state.busyMessage == null,
+                ) { Text(if (state.attachRunning) "Attaching…" else "Attach Lead Ad") }
+                state.attachResult?.let { result ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(result, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         item {
             SectionCard("Launch campaign — one command") {
                 Text(

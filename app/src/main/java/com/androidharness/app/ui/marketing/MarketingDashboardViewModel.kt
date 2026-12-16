@@ -44,6 +44,9 @@ data class MarketingUiState(
     val busyMessage: String? = null,
     /** Phase 10.1 launcher output (rendered orchestrator result); null until first run. */
     val launchResult: String? = null,
+    /** Phase 10.3 deterministic attach outcome (persisted via reports); null until run. */
+    val attachResult: String? = null,
+    val attachRunning: Boolean = false,
     /** Phase 10.3 Bug 3: persisted explicit selection shared by all marketing surfaces. */
     val boundAccountId: String? = null,
     val boundPageId: String? = null,
@@ -240,6 +243,36 @@ class MarketingDashboardViewModel(
                 .launch(null, req)
             _state.value = _state.value.copy(launchResult = result.render())
         }
+
+    /**
+     * Phase 10.3 native "Attach Lead Ad": invokes the registered
+     * marketing_attach_lead_ad tool DIRECTLY (no LLM hop). One explicit user
+     * action = exactly one executor run; duplicate taps while running are
+     * ignored; outcome persisted as a report. Never auto-retries.
+     */
+    fun attachLeadAd(args: kotlinx.serialization.json.JsonObject) {
+        if (_state.value.attachRunning) return // duplicate-tap suppression (UI layer)
+        val tool = com.androidharness.app.marketing.tools.marketingTools(repo, connectors)
+            .firstOrNull { it.name == "marketing_attach_lead_ad" } ?: run {
+            _state.value = _state.value.copy(attachResult = "FAILED: marketing_attach_lead_ad not registered")
+            return
+        }
+        _state.value = _state.value.copy(attachRunning = true, attachResult = "RUNNING correlation=${com.androidharness.app.marketing.orchestration.DeterministicExecutor.newExecutionId()} args=${com.androidharness.app.marketing.orchestration.DeterministicExecutor.serializeSorted(args)}")
+        viewModelScope.launch {
+            val record = com.androidharness.app.marketing.orchestration.DeterministicExecutor.executeOnce(
+                tool = tool, args = args, caller = "native-campaigns-tab",
+            )
+            runCatching {
+                repo.addReport(
+                    "campaign",
+                    "Attach Lead Ad ${record.outcome} [${record.executionId}]",
+                    record.resultText,
+                    includeDemo = false, isDemo = false,
+                )
+            }
+            _state.value = _state.value.copy(attachRunning = false, attachResult = record.resultText)
+        }
+    }
 
     // ---- approvals ----
     fun decideApproval(rowId: Long, approve: Boolean) = busy("Recording decision…") {
