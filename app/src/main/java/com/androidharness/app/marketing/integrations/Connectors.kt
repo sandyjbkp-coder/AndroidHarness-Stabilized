@@ -596,7 +596,12 @@ class MetaAdsConnector(
             put("object_story_spec", buildJsonObject {
                 put("page_id", keys.metaPageId() ?: "")
                 put("link_data", buildJsonObject {
-                    put("link", link); put("message", message); put("name", headline)
+                    // Phase 10.2 attach fix (live error 100/1815316 "Lead ad
+                    // creative does not use external URL"): lead-form creatives
+                    // must NOT carry an external link. Omit `link` entirely when
+                    // a lead form is attached; only send it for non-lead creatives.
+                    if (leadGenFormId.isBlank() && link.isNotBlank()) put("link", link)
+                    put("message", message); put("name", headline)
                     if (leadGenFormId.isNotBlank()) {
                         put("call_to_action", buildJsonObject {
                             put("type", "SIGN_UP")

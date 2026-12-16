@@ -786,6 +786,78 @@ class MarketingCampaignLaunchTool(
     }
 }
 
+/**
+ * Phase 10.2 one-time attach fix: create ONE corrected lead creative (no
+ * external link) + ONE PAUSED ad on an EXISTING ad set, reusing an EXISTING
+ * verified Instant Form. Never creates campaigns/ad sets/forms; never
+ * publishes; approval rows are untouched.
+ */
+class MarketingAttachLeadAdTool(
+    private val connectors: ConnectorRegistry,
+) : Tool {
+    override val name = "marketing_attach_lead_ad"
+    override val description =
+        "Attach a PAUSED lead ad to an existing ad set using an existing Instant Form: creates one corrected creative (form CTA, NO external link) and one PAUSED ad, with API read-back. Reuse-only; never creates campaigns/ad sets/forms."
+    override val parametersSchema = Schema.obj(
+        mapOf(
+            "ad_account_id" to Schema.string("Locked ad account act_..."),
+            "adset_id" to Schema.string("Existing PAUSED ad set id"),
+            "lead_form_id" to Schema.string("Existing verified Instant Form id"),
+            "campaign_id" to Schema.string("Existing campaign id (ownership/read-back check)"),
+            "creative_name" to Schema.string("Corrected creative name"),
+            "message" to Schema.string("Primary text"),
+            "headline" to Schema.string("Headline"),
+        ),
+        required = listOf("adset_id", "lead_form_id", "message", "headline"),
+    )
+    override val isReadOnly = false
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val meta = connectors.meta
+        val acct = try {
+            com.androidharness.app.marketing.integrations.AdAccountContext.resolve(
+                str(args, "ad_account_id"), meta.storedAccountId(), meta.storedUseDefault())
+        } catch (e: Exception) {
+            return ToolResult(false, "Account resolution failed: ${e.message} — no writes performed.")
+        }
+        val adsetId = str(args, "adset_id") ?: return ToolResult(false, "adset_id required")
+        val formId = str(args, "lead_form_id") ?: return ToolResult(false, "lead_form_id required")
+        val campaignId = str(args, "campaign_id") ?: return ToolResult(false, "campaign_id required")
+        val steps = mutableListOf<String>()
+        return try {
+            // Verify existing objects belong to the locked account (read-back first).
+            val adsetBack = meta.describeObject(adsetId, "id,name,status,campaign_id")
+            steps += "ADSET read-back: $adsetBack"
+            if (adsetBack["campaign_id"] != campaignId) {
+                return ToolResult(false, "Refused: adset $adsetId campaign_id=${adsetBack["campaign_id"]} != $campaignId. No writes.\n" + steps.joinToString("\n"))
+            }
+            val campBack = meta.describeObject(campaignId, "id,name,status,objective")
+            steps += "CAMPAIGN read-back: $campBack"
+            // One corrected creative: leadGenFormId set => connector omits external link.
+            val creativeId = meta.createAdCreative(
+                acct,
+                str(args, "creative_name") ?: "AH corrected lead creative",
+                link = "",
+                message = str(args, "message") ?: "",
+                headline = str(args, "headline") ?: "",
+                leadGenFormId = formId,
+            )
+            val creativeBack = runCatching { meta.describeObject(creativeId, "id,name") }.getOrNull()
+            steps += "CREATIVE created id=$creativeId read-back=$creativeBack form=$formId"
+            val adId = meta.createAd(acct, adsetId, str(args, "creative_name") ?: "AH corrected lead ad", creativeId, paused = true)
+            val adBack = runCatching { meta.describeObject(adId, "id,name,status,effective_status,adset_id") }.getOrNull()
+            steps += "AD created id=$adId read-back=$adBack"
+            val ok = adBack?.get("status") == "PAUSED" && creativeId.isNotBlank()
+            ToolResult(ok, "Attach result account=$acct campaign=$campaignId adset=$adsetId form=$formId creative=$creativeId ad=$adId published=false\n" + steps.joinToString("\n"))
+        } catch (e: Exception) {
+            val detail = (e as? com.androidharness.app.marketing.integrations.MarketingHttpException)
+                ?.let { "HTTP ${it.httpStatus} graph=${it.graphVersion} endpoint=${it.endpoint} fbtrace_id=${it.fbtraceId} body=${it.fullRedactedBody}" }
+                ?: (e.message ?: e.javaClass.simpleName)
+            ToolResult(false, "Attach FAILED (one attempt): $detail\n" + steps.joinToString("\n") + "\nPublished: false")
+        }
+    }
+}
+
 /** All marketing tools, ready for ToolRegistry registration. */
 fun marketingTools(repo: MarketingRepository, connectors: ConnectorRegistry): List<Tool> = listOf(
     MarketingCampaignSummaryTool(repo),
@@ -806,4 +878,5 @@ fun marketingTools(repo: MarketingRepository, connectors: ConnectorRegistry): Li
     MarketingFormPerformanceTool(repo, connectors),
     MarketingMetaOpsTool(connectors),
     MarketingCampaignLaunchTool(repo, connectors),
+    MarketingAttachLeadAdTool(connectors),
 )
