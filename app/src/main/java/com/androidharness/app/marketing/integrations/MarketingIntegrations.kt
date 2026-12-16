@@ -34,6 +34,8 @@ interface MetaAdsService {
     suspend fun fetchInsights(adAccountId: String, since: String, until: String): List<CampaignInsight>
     suspend fun listAdSets(adAccountId: String): List<String>
     suspend fun listAds(adAccountId: String): List<String>
+    /** Phase 10.2 read-only: ads under one ad set (GET only, typed rows). */
+    suspend fun listAdsByAdSet(adAccountId: String, adsetId: String): List<Map<String, String>>
     suspend fun listPages(): List<String>
     /** Phase 10.3: typed accessible Pages (id+name only; tokens never leave the connector). */
     suspend fun listAccessiblePages(): List<AccessiblePage>

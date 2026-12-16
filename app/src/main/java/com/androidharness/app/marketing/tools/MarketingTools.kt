@@ -858,6 +858,113 @@ class MarketingAttachLeadAdTool(
     }
 }
 
+/**
+ * Phase 10.2 read-only by-ID describe (GET only).
+ *
+ * Executes a single authenticated Graph GET `{object_id}?fields=…` (or an
+ * adset-filtered ads list). There is deliberately NO code path to POST,
+ * PATCH, DELETE, publish, or activate: the only connector calls are
+ * `describeObject` (getJson) and a filtered `listAds`-style GET. Errors are
+ * preserved in full (redacted via MarketingHttp) and classified:
+ * NOT_FOUND (code 100 + object-not-found wording / 803), PERMISSION_ERROR
+ * (code 10/200/190), else API_ERROR with code/subcode/fbtrace.
+ */
+class MarketingDescribeObjectTool(
+    private val connectors: ConnectorRegistry,
+) : Tool {
+    override val name = "marketing_describe_object"
+    override val description =
+        "READ-ONLY by-ID Graph lookup: GET one Meta object (campaign/adset/ad/creative/form/page) with explicit fields, or list ads filtered by adset_id. Returns existence, associations, configured/effective status, and exact API errors (NOT_FOUND vs PERMISSION_ERROR distinguished). Cannot create, modify, publish or delete anything."
+    override val parametersSchema = Schema.obj(
+        mapOf(
+            "object_id" to Schema.string("Graph object id to fetch (omit when using adset_id)"),
+            "object_type" to Schema.string("campaign|adset|ad|creative|form|page|account (label only)"),
+            "fields" to Schema.string("Comma-separated fields to request (allowlist enforced)"),
+            "adset_id" to Schema.string("When set: list ads under this ad set (read-only) instead of single-object fetch"),
+            "ad_account_id" to Schema.string("Locked account act_... (binding check for account-scoped reads)"),
+        ),
+    )
+    override val isReadOnly = true
+
+    companion object {
+        // Allowlist: association/status/name fields only. No PII, no tokens.
+        val ALLOWED_FIELDS = setOf(
+            "id", "name", "status", "effective_status", "configured_status",
+            "campaign_id", "adset_id", "ad_id", "creative_id", "account_id",
+            "objective", "page_id", "lead_gen_form_id", "updated_time", "created_time",
+        )
+        private val ID_RE = Regex("""^\d{5,25}$""")
+
+        fun classify(message: String): String {
+            val m = message.lowercase()
+            return when {
+                "\"code\":803" in m || "object does not exist" in m || "nonexisting field" in m ||
+                    "\"code\":100" in m && "does not exist" in m -> "NOT_FOUND"
+                "\"code\":10" in m || "\"code\":200" in m || "\"code\":190" in m ||
+                    "permission" in m && "error" in m -> "PERMISSION_ERROR"
+                else -> "API_ERROR"
+            }
+        }
+
+        fun sanitizeFields(raw: String?): String {
+            val wanted = (raw ?: "id,name,status,effective_status")
+                .split(',').map { it.trim() }.filter { it.isNotBlank() }
+            val allowed = wanted.filter { it in ALLOWED_FIELDS }
+            val finalFields = (allowed + listOf("id")).distinct()
+            return finalFields.joinToString(",")
+        }
+    }
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
+        val meta = connectors.meta
+        val acctArg = str(args, "ad_account_id")
+        // Account binding: explicit arg must match stored lock when both present.
+        val resolved = runCatching {
+            com.androidharness.app.marketing.integrations.AdAccountContext.resolve(
+                acctArg, meta.storedAccountId(), meta.storedUseDefault())
+        }.getOrElse { e ->
+            return ToolResult(true, "describe: ACCOUNT_UNRESOLVED error=${e.message} (no API call made)")
+        }
+        val ts = java.time.Instant.now().toString()
+        fun classifyError(e: Exception): String {
+            val http = e as? com.androidharness.app.marketing.integrations.MarketingHttpException
+            val body = http?.fullRedactedBody ?: (e.message ?: e.javaClass.simpleName)
+            val verdict = classify(http?.summary ?: body)
+            val code = com.androidharness.app.marketing.integrations.MarketingErrorRedactor.field(body, "code") ?: "?"
+            val sub = com.androidharness.app.marketing.integrations.MarketingErrorRedactor.field(body, "error_subcode") ?: "?"
+            return "$verdict http=${http?.httpStatus ?: "?"} graph=${http?.graphVersion ?: "?"} endpoint=${http?.endpoint ?: "?"} code=$code subcode=$sub fbtrace_id=${http?.fbtraceId ?: "?"} request_id=${http?.requestId ?: "?"} body=${body.take(600)}"
+        }
+        val adsetId = str(args, "adset_id")
+        val objectId = str(args, "object_id")
+        val type = str(args, "object_type") ?: "object"
+        val fields = sanitizeFields(str(args, "fields"))
+        return try {
+            if (!adsetId.isNullOrBlank() && objectId.isNullOrBlank()) {
+                if (!ID_RE.matches(adsetId)) return ToolResult(true, "describe type=adset id=$adsetId verdict=INVALID_ID at=$ts (no API call)")
+                // Read-only ads edge filtered by adset (GET only via describe on first ad for associations is avoided;
+                // list endpoint filtered server-side by adset_id param through getJson in connector helper below).
+                val ads = meta.listAdsByAdSet(resolved, adsetId)
+                val sb = StringBuilder()
+                sb.appendLine("describe type=ads adset_id=$adsetId account=$resolved at=$ts verdict=OK count=${ads.size}")
+                ads.forEach { a -> sb.appendLine("AD id=${a["id"]} name=${a["name"]} status=${a["status"]} effective_status=${a["effective_status"]} adset_id=${a["adset_id"]} creative_id=${a["creative_id"]}") }
+                if (ads.isEmpty()) sb.appendLine("No ads returned for this ad set (empty list is a valid read result, not NOT_FOUND).")
+                ToolResult(true, sb.toString().trim())
+            } else {
+                if (objectId.isNullOrBlank() || !ID_RE.matches(objectId)) {
+                    return ToolResult(true, "describe type=$type id=${objectId ?: "null"} verdict=INVALID_ID at=$ts (no API call; numeric ids only)")
+                }
+                val out = meta.describeObject(objectId, fields)
+                val sb = StringBuilder()
+                sb.appendLine("describe type=$type id=$objectId account=$resolved fields=$fields at=$ts verdict=OK")
+                out.keys.sorted().forEach { k -> sb.appendLine("$k=${out[k]}") }
+                ToolResult(true, sb.toString().trim())
+            }
+        } catch (e: Exception) {
+            ToolResult(true, "describe type=$type id=${objectId ?: adsetId} account=$resolved at=$ts ${classifyError(e)}")
+        }
+    }
+}
+
 /** All marketing tools, ready for ToolRegistry registration. */
 fun marketingTools(repo: MarketingRepository, connectors: ConnectorRegistry): List<Tool> = listOf(
     MarketingCampaignSummaryTool(repo),
@@ -879,4 +986,5 @@ fun marketingTools(repo: MarketingRepository, connectors: ConnectorRegistry): Li
     MarketingMetaOpsTool(connectors),
     MarketingCampaignLaunchTool(repo, connectors),
     MarketingAttachLeadAdTool(connectors),
+    MarketingDescribeObjectTool(connectors),
 )

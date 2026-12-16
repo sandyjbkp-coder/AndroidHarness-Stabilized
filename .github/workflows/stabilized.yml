@@ -104,6 +104,11 @@ jobs:
         id: observability
         run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingErrorObservabilityTest" --no-daemon --stacktrace
 
+      # 3e. Describe-tool read-only tests
+      - name: Describe tool tests
+        id: describe
+        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingDescribeToolTest" --no-daemon --stacktrace
+
       # 4. Full APK build
       - name: APK build
         id: apk
@@ -199,6 +204,7 @@ jobs:
           PHASE91_RESULT: ${{ steps.phase91.outcome }}
           PHASE10_RESULT: ${{ steps.phase10.outcome }}
           OBSERVABILITY_RESULT: ${{ steps.observability.outcome }}
+          DESCRIBE_RESULT: ${{ steps.describe.outcome }}
           APK_RESULT: ${{ steps.apk.outcome }}
           VERIFY_RESULT: ${{ steps.verify.outcome }}
           UPLOAD_RESULT: ${{ steps.upload_apk.outcome }}
@@ -215,6 +221,7 @@ jobs:
             echo "| Phase 9.1 regression tests | $PHASE91_RESULT |"
             echo "| Phase 10 tests | $PHASE10_RESULT |"
             echo "| Error observability tests | $OBSERVABILITY_RESULT |"
+            echo "| Describe tool tests | $DESCRIBE_RESULT |"
             echo "| APK build | $APK_RESULT |"
             echo "| APK verification | $VERIFY_RESULT |"
             echo "| APK upload | $UPLOAD_RESULT |"

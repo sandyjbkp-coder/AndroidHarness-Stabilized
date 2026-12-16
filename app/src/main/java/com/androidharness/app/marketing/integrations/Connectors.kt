@@ -248,6 +248,24 @@ class MetaAdsConnector(
         return idsFrom(http.getJson("$graphBaseUrl/$acct/ads?fields=id,name,status&limit=50&access_token=$token"), adAccountId)
     }
 
+    /** Phase 10.2 read-only: GET ads filtered by adset_id (never writes). */
+    override suspend fun listAdsByAdSet(adAccountId: String, adsetId: String): List<Map<String, String>> {
+        val token = requireToken()
+        val acct = lockAccount(adAccountId)
+        val fields = "id,name,status,effective_status,adset_id,creative_id,campaign_id"
+        val obj = http.getJson("$graphBaseUrl/$acct/ads?fields=$fields&adset_id=$adsetId&limit=100&access_token=$token")
+        val data = obj["data"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+        return data.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val row = mutableMapOf<String, String>()
+            for ((k, v) in o) {
+                val s = (v as? kotlinx.serialization.json.JsonPrimitive)?.content ?: continue
+                row[k] = s
+            }
+            if (row.containsKey("id")) row else null
+        }
+    }
+
     override suspend fun listPages(): List<String> {
         val token = requireToken()
         return idsFrom(http.getJson("$graphBaseUrl/me/accounts?fields=id,name&access_token=$token"), "me/accounts")
