@@ -112,14 +112,27 @@ class CampaignOrchestrator(
             return RunResult(req.mode, account, pageId, plan, steps, verified = false)
         }
 
-        // ---- FORM (before creative: creative CTA references form id) ----
+        // ---- FORM (MANDATORY GATE, Phase 10.2 policy) ----
+        // Instant Form creation/validation failure ABORTS the run immediately:
+        // no campaign/adset/creative/ad is created, no website-CTA substitute
+        // is used. The failed run is persisted as FAILED evidence (no objects
+        // exist yet at this point, so nothing needs PAUSED preservation).
         var formId: String? = null
         var formError: String? = null
         runCatching {
             val payload = CampaignPlanning.leadFormPayload("${req.campaignName} form", req).toString()
             meta.createLeadForm(pageId, "${req.campaignName} form", payload)
         }.onSuccess { formId = it; steps += "[FORM] created+verified id=$it on page $pageId" }
-            .onFailure { formError = it.message; steps += "[FORM] UNAVAILABLE/failed: ${it.message}" }
+            .onFailure { formError = it.message; steps += "[FORM] FAILED (mandatory gate): ${it.message}" }
+        if (formId == null) {
+            val err = "ACCEPTANCE FAILED — mandatory Instant Form unavailable: ${formError ?: "unknown error"}. Run aborted; no campaign/adset/creative/ad created; no substitute destination used."
+            steps += "[ABORT] $err"
+            runCatching {
+                val body = RunResult(req.mode, account, pageId, plan, steps, formId = null, errors = listOf(err)).render()
+                repo.addReport("campaign", "Phase 10 launch FAILED (form gate) — ${req.campaignName} [${req.mode.name}]", body, includeDemo = false, isDemo = false)
+            }
+            return RunResult(req.mode, account, pageId, plan, steps, errors = listOf(err))
+        }
 
         // ---- CAMPAIGN (PAUSED) ----
         val campaignId = try {
@@ -219,7 +232,7 @@ class CampaignOrchestrator(
         }.getOrDefault(false)
         steps += "[VERIFY] campaign+adset read-back ${if (verified) "OK" else "INCOMPLETE"}; ads=${adIds.size} creatives=${creativeIds.size} form=${formId ?: "UNAVAILABLE"}"
 
-        formError?.let { errors += "Lead form unavailable: $it (creatives created without form CTA)" }
+        // formError is always null here (mandatory gate above aborts otherwise).
         if (adIds.isEmpty()) errors += "No ads created."
 
         // Persist execution report (auditable history; no new tables).
