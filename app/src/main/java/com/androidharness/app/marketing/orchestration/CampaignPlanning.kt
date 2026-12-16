@@ -231,10 +231,14 @@ object CampaignPlanning {
             put("url", req.privacyPolicyUrl)
             put("link_text", "Privacy Policy")
         })
+        // Phase 10.2 (Option A): WhatsApp completion CTA. button_type=WHATSAPP
+        // with NO business_phone_number / website_url: the API ignores/rejects
+        // wa.me deep links here, and sending a number degrades the button to
+        // tel:. Omitting both routes to the Page's PRIMARY WhatsApp Business
+        // number (user-confirmed for this Page; not API-verifiable).
         put("thank_you_page", buildJsonObject {
             put("title", "Thank you"); put("body", "Thanks — we will be in touch.")
-            put("button_text", "View Website"); put("button_type", "VIEW_WEBSITE")
-            if (req.linkUrl.isNotBlank()) put("website_url", req.linkUrl)
+            put("button_text", "Chat on WhatsApp"); put("button_type", "WHATSAPP")
         })
     }
 }
