@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -185,17 +186,15 @@ internal fun MarketingSection(container: AppContainer) {
                 pagesLoading = true
                 pageError = ""
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) {
-                        runCatching { connectors.meta.listAccessiblePages() }
-                            .getOrElse { e -> throw e }
-                    }
+                    val result: Result<List<com.androidharness.app.marketing.integrations.AccessiblePage>> =
+                        withContext(Dispatchers.IO) { runCatching { connectors.meta.listAccessiblePages() } }
                     result.fold(
-                        onSuccess = { pages ->
+                        onSuccess = { pages: List<com.androidharness.app.marketing.integrations.AccessiblePage> ->
                             accessiblePages = pages
                             pagesLoaded = true
                             if (pages.isEmpty()) pageError = "No accessible Pages returned — check Page token/permissions (pages_show_list)."
                         },
-                        onFailure = { e ->
+                        onFailure = { e: Throwable ->
                             accessiblePages = emptyList()
                             pagesLoaded = true
                             pageError = "Failed to list Pages: ${e.message ?: e.javaClass.simpleName} (token values are never shown)"
