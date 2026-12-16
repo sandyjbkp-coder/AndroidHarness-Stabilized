@@ -1,0 +1,72 @@
+#!/system/bin/sh
+# AGY Chrome-compatible URL opener shim.
+#
+# Mimics the `google-chrome` / `chrome` CLI interface on Android by parsing
+# Chrome-style flags and dispatching URLs to the system browser / Activity
+# Manager. Designed to be bundled as an APK asset and invoked through the
+# AndroidHarness shell tier (su -c / toolchain prefix).
+#
+# Usage:
+#   chrome <url> [--new-window] [--incognito] [--app=<url>] [--profile-directory=..]
+#
+# Outputs AGY_OPEN_URL=<url> and ANTIGRAVITY_OPEN_URL: <url> on stdout so
+# CoreProcessSupervisor can capture the open request, then falls back to
+# android.intent.action.VIEW / am broadcast intents.
+
+unset LD_PRELOAD
+unset LD_LIBRARY_PATH
+
+URL=""
+NEW_WINDOW=0
+INCOGNITO=0
+APP_MODE=0
+PROFILE=""
+
+# Parse Chrome-style arguments. The first non-flag argument starting with
+# http:// or https:// wins; --app=<url> and bare URLs are also accepted.
+for arg in "$@"; do
+  case "$arg" in
+    --new-window) NEW_WINDOW=1 ;;
+    --incognito|--private) INCOGNITO=1 ;;
+    --app=*) APP_MODE=1; URL="${arg#--app=}" ;;
+    --app) APP_MODE=1 ;;
+    --profile-directory=*) PROFILE="${arg#--profile-directory=}" ;;
+    --profile-directory) PROFILE="${arg#--profile-directory=}" ;;
+    --*) ;;                       # ignore unknown Chrome flags
+    http://*|https://*)
+      if [ -z "$URL" ]; then URL="$arg"; fi
+      ;;
+    *)
+      if [ -z "$URL" ] && case "$arg" in -*|"") false;; *) true;; esac; then
+        # Treat a bare non-flag argument as a URL/search term.
+        case "$arg" in
+          http://*|https://*) URL="$arg" ;;
+          *) URL="https://$arg" ;;
+        esac
+      fi
+      ;;
+  esac
+done
+
+[ -z "$URL" ] && exit 0
+
+# Primary channel: emit markers captured by CoreProcessSupervisor.
+echo "AGY_OPEN_URL=$URL"
+echo "ANTIGRAVITY_OPEN_URL: $URL"
+
+# Optional hint flags recorded for downstream consumers.
+if [ "$NEW_WINDOW" = "1" ]; then echo "AGY_OPEN_FLAG=new-window"; fi
+if [ "$INCOGNITO" = "1" ]; then echo "AGY_OPEN_FLAG=incognito"; fi
+if [ "$APP_MODE" = "1" ]; then echo "AGY_OPEN_FLAG=app-mode"; fi
+if [ -n "$PROFILE" ]; then echo "AGY_OPEN_PROFILE=$PROFILE"; fi
+
+# Direct intent / broadcast fallback for terminal and standalone commands.
+if [ -x /system/bin/am ]; then
+  /system/bin/am broadcast -a com.agy.harness.ACTION_OPEN_URL -p com.agy.harness --es url "$URL" >/dev/null 2>&1 || true
+  /system/bin/am broadcast -a com.agy.harness.ACTION_OPEN_URL -p com.agy.dev --es url "$URL" >/dev/null 2>&1 || true
+
+  # Launch the URL in the system browser (Chrome-compatible VIEW intent).
+  /system/bin/am start -a android.intent.action.VIEW -d "$URL" >/dev/null 2>&1 || true
+fi
+
+exit 0
