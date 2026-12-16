@@ -46,6 +46,9 @@ object CampaignPlanning {
         val linkUrl: String = "",
         val imageHash: String = "",
         val privacyPolicyUrl: String = "",
+        /** Phase 10.2-C: WhatsApp Business number for the form thank-you CTA (user-confirmed; blank = omit fields). */
+        val whatsappBusinessPhone: String = "",
+        val whatsappCountryCode: String = "IN",
         val mode: ExecutionMode = ExecutionMode.APPROVAL,
         val publish: Boolean = false,     // true only honoured in AUTONOMOUS within caps
     )
@@ -231,14 +234,19 @@ object CampaignPlanning {
             put("url", req.privacyPolicyUrl)
             put("link_text", "Privacy Policy")
         })
-        // Phase 10.2 (Option A): WhatsApp completion CTA. button_type=WHATSAPP
-        // with NO business_phone_number / website_url: the API ignores/rejects
-        // wa.me deep links here, and sending a number degrades the button to
-        // tel:. Omitting both routes to the Page's PRIMARY WhatsApp Business
-        // number (user-confirmed for this Page; not API-verifiable).
+        // Phase 10.2 (Option A/C): WhatsApp completion CTA.
+        // Live evidence: omitting phone fields -> HTTP 400 (form gate abort).
+        // Approved correction (Option C-i, user-confirmed number): include
+        // business_phone_number + country_code. Known risk (community
+        // evidence): button may render tel: instead of WhatsApp deep-link —
+        // never silently substituted; result is read back and reported.
         put("thank_you_page", buildJsonObject {
             put("title", "Thank you"); put("body", "Thanks — we will be in touch.")
             put("button_text", "Chat on WhatsApp"); put("button_type", "WHATSAPP")
+            if (req.whatsappBusinessPhone.isNotBlank()) {
+                put("business_phone_number", req.whatsappBusinessPhone.trim())
+                put("country_code", req.whatsappCountryCode.uppercase())
+            }
         })
     }
 }

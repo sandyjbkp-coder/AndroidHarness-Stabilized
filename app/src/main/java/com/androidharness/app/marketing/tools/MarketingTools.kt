@@ -744,6 +744,8 @@ class MarketingCampaignLaunchTool(
             "cta_type" to Schema.string("SIGN_UP|LEARN_MORE|APPLY_NOW|GET_QUOTE|CONTACT_US|SUBSCRIBE"),
             "link_url" to Schema.string("Destination URL"),
             "privacy_policy_url" to Schema.string("HTTPS privacy policy URL (required to create Instant Form)"),
+            "whatsapp_business_phone" to Schema.string("User-confirmed WhatsApp Business number for the form thank-you CTA (paired fields; dialer risk documented)"),
+            "whatsapp_country_code" to Schema.string("WhatsApp country code (default IN)"),
             "ad_account_id" to Schema.string("Locked ad account act_... (explicit > opt-in saved default)"),
             "target_campaign_external_id" to Schema.string("Existing campaign to modify (protected campaign refused)"),
         ),
@@ -769,6 +771,8 @@ class MarketingCampaignLaunchTool(
             ctaType = str(args, "cta_type") ?: "SIGN_UP",
             linkUrl = str(args, "link_url") ?: "",
             privacyPolicyUrl = str(args, "privacy_policy_url") ?: "",
+            whatsappBusinessPhone = str(args, "whatsapp_business_phone") ?: "",
+            whatsappCountryCode = str(args, "whatsapp_country_code") ?: "IN",
             mode = mode,
             publish = str(args, "publish")?.equals("true", true) ?: false,
         )
