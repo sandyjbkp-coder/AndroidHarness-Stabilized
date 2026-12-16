@@ -896,12 +896,13 @@ class MarketingDescribeObjectTool(
         private val ID_RE = Regex("""^\d{5,25}$""")
 
         fun classify(message: String): String {
-            val m = message.lowercase()
+            val m = message.lowercase().replace(" ", "")
+            val code = Regex(""""code":(\d+)""").find(m)?.groupValues?.getOrNull(1)
             return when {
-                "\"code\":803" in m || "object does not exist" in m || "nonexisting field" in m ||
-                    "\"code\":100" in m && "does not exist" in m -> "NOT_FOUND"
-                "\"code\":10" in m || "\"code\":200" in m || "\"code\":190" in m ||
-                    "permission" in m && "error" in m -> "PERMISSION_ERROR"
+                code == "803" || "objectdoesnotexist" in m || "nonexisting" in m ||
+                    (code == "100" && "doesnotexist" in m) -> "NOT_FOUND"
+                code == "10" || code == "200" || code == "190" ||
+                    "permissionserror" in m || ("permission" in m && "error" in m) -> "PERMISSION_ERROR"
                 else -> "API_ERROR"
             }
         }
