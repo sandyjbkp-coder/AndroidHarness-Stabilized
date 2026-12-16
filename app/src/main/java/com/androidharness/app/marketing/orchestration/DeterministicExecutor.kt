@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -94,11 +94,9 @@ object DeterministicExecutor {
             if (key !in known) errors += "unknown argument: $key"
         }
         for (spec in specs) {
-            val raw = args[spec.name]?.toString()?.trim('"')
-            val value = runCatching {
-                kotlinx.serialization.json.Json.parseToJsonElement(args[spec.name].toString())
-                    .let { kotlinx.serialization.json.jsonPrimitive(it).contentOrNull }
-            }.getOrNull() ?: raw
+            val element = args[spec.name]
+            val value: String? = (element as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+                ?: element?.toString()?.trim('"')?.takeIf { it.isNotBlank() && it != "null" }
             if (spec.required && value.isNullOrBlank()) {
                 errors += "missing required argument: ${spec.name}"
             } else if (!value.isNullOrBlank() && spec.pattern != null && !spec.pattern.matches(value)) {
