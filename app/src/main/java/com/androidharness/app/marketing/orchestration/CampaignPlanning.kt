@@ -153,9 +153,12 @@ object CampaignPlanning {
     }
 
     fun defaultFormQuestions(): List<FormQuestion> = listOf(
-        FormQuestion("FULL_NAME", type = "CUSTOM"),
-        FormQuestion("EMAIL"),
-        FormQuestion("PHONE_NUMBER"),
+        // Phase 10.2 live evidence (code 100/subcode 1892068): CUSTOM questions
+        // REQUIRE an explicit label or Meta rejects the form ("Label missing
+        // for custom questions"). Labels approved by user for acceptance run.
+        FormQuestion("FULL_NAME", label = "Full name", type = "CUSTOM"),
+        FormQuestion("EMAIL", label = "Email", type = "CUSTOM"),
+        FormQuestion("PHONE_NUMBER", label = "Phone number", type = "CUSTOM"),
     )
 
     /** Pure validation: itemized errors, never throws. */
