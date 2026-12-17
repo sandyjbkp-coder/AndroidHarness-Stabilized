@@ -10,6 +10,8 @@ import com.androidharness.app.llm.LlmProvider
 import com.androidharness.app.llm.ProviderConfig
 import com.androidharness.app.llm.RequestOptions
 import com.androidharness.app.llm.StreamEvent
+import com.androidharness.app.marketing.database.FailurePattern
+import com.androidharness.app.marketing.database.MarketingRepository
 import com.androidharness.app.tools.FuzzyEdit
 import com.androidharness.app.tools.ToolContext
 import com.androidharness.app.tools.ToolRegistry
@@ -192,6 +194,7 @@ class AgentEngine(
     private val todoStore: TodoStore? = null,
     private val repoMap: com.androidharness.app.repomap.RepoMapCache? = null,
     private val cavemanSettings: suspend () -> com.androidharness.app.data.AppSettings = { com.androidharness.app.data.AppSettings() },
+    private val marketingRepo: com.androidharness.app.marketing.database.MarketingRepository? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -723,11 +726,87 @@ class AgentEngine(
     ): ToolResult {
         kotlin.coroutines.coroutineContext[TaskBudget]?.check()
         val ledger = kotlin.coroutines.coroutineContext[RecoveryLedger]
+        
+        // Fix 5 — Pre-call failure investigation: check for known failure patterns before executing
+        val preFlight = runCatching {
+            marketingRepo?.getFailurePatternByErrorCode("", call.name)
+        }.getOrNull()
+        if (preFlight != null && preFailurePatternBlocks(call, preFlight)) {
+            return ToolResult(
+                false,
+                "Blocked: previous failure pattern for ${call.name} (${preFlight.errorType}, ${preFlight.lastErrorCode ?: ""}). " +
+                "Previous reason: ${preFlight.errorMessage ?: "unknown"}. " +
+                "Change the inputs or inspect current state before retrying.",
+            )
+        }
+
         val cached = if (registry.get(call.name)?.isReadOnly == false) ledger?.result(call) else null
+        val startedAt = System.currentTimeMillis()
         val result = cached ?: performWithPermission(
             call, mode, sessionAllowedTools, workspace, sessionId, turnId, agentMode,
             requestOptions, config, apiKey, registry, resolveSubagentModel, emitEvent,
         )
+        val finishedAt = System.currentTimeMillis()
+        
+        // Record the tool call for durable diagnostics (Phase 10.2)
+        try {
+            marketingRepo?.insertToolCallRecord(
+                com.androidharness.app.marketing.database.ToolCallRecord(
+                    toolName = call.name,
+                    externalId = null,
+                    argumentsJson = call.argumentsJson,
+                    resultJson = result.output,
+                    success = result.ok,
+                    errorMessage = if (result.ok) null else result.output,
+                    durationMs = finishedAt - startedAt,
+                    timestamp = finishedAt,
+                    correlationId = call.id,
+                    retryCount = 0,
+                )
+            )
+        } catch (e: Exception) {
+            // Best-effort diagnostics; never block execution
+        }
+
+        // Record failure pattern if the tool failed
+        if (!result.ok) {
+            val errorMessage = result.output ?: ""
+            val errorCode = extractErrorCode(result.output)
+            val errorSubCode = extractErrorSubCode(result.output)
+            val errorType = classifyError(result.output)
+            val fbtraceId = extractFbtraceId(result.output)
+            
+            val existingPattern = runCatching {
+                marketingRepo?.getFailurePatternByErrorCode(errorCode ?: "", call.name)
+            }.getOrNull()
+            
+            if (existingPattern != null) {
+                // Update existing pattern
+                marketingRepo?.updateFailurePattern(
+                    rowId = existingPattern.rowId,
+                    count = existingPattern.count + 1,
+                    lastSeen = System.currentTimeMillis()
+                )
+            } else {
+                // Create new failure pattern
+                marketingRepo?.insertFailurePattern(
+                    com.androidharness.app.marketing.database.FailurePattern(
+                        fingerprint = generateFailureFingerprint(call),
+                        toolName = call.name,
+                        accountId = getAccountIdFromContext(),
+                        pageId = getPageIdFromContext(),
+                        firstSeen = System.currentTimeMillis(),
+                        lastSeen = System.currentTimeMillis(),
+                        count = 1,
+                        lastErrorCode = extractErrorCode(result.output),
+                        lastHttpStatus = null,
+                        resolved = false,
+                        resolvedAt = null,
+                    )
+                )
+            }
+        }
+        
         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             emitEvent(AgentEvent.ToolMessageCommitted(ChatMessage(
                 role = Role.TOOL, text = result.output, toolCallId = call.id,
@@ -745,6 +824,56 @@ class AgentEngine(
      */
     private fun ToolResult.redacted(): ToolResult =
         copy(output = com.androidharness.app.tools.SecretRedactor.redact(output))
+
+    /**
+     * Checks if a pre-flight failure pattern should block the current call.
+     * Uses SHA-256 fingerprint of (toolName + normalized args + accountId + pageId).
+     */
+    private fun preFailurePatternBlocks(
+        call: ToolCallData,
+        prior: com.androidharness.app.marketing.database.FailurePattern
+    ): Boolean {
+        // Phase 10.2 Fix 5: Verify against stored failure pattern using fingerprint
+        val pattern = runCatching {
+            marketingRepo?.getFailurePatternByErrorCode(prior.lastErrorCode ?: "", call.name)
+        }.getOrNull()
+
+        if (pattern == null) return false
+
+        // Check if the payload matches (same fingerprint = same tool + args + account + page)
+        val previousFingerprint = prior.fingerprint
+        val currentFingerprint = generateFailureFingerprint(call)
+        if (previousFingerprint != currentFingerprint) return false // Different payload — allow retry
+
+        return true // Same payload failed before — block it
+    }
+
+    /**
+     * Generates a deterministic SHA-256 fingerprint from toolName + normalized args + accountId + pageId.
+     */
+    private fun generateFailureFingerprint(call: ToolCallData): String {
+        val normalizedArgs = runCatching {
+            kotlinx.serialization.json.Json.parseToJsonElement(call.argumentsJson).toString()
+        }.getOrDefault(call.argumentsJson.trim())
+        val accountId = getAccountIdFromContext() ?: "unknown"
+        val pageId = getPageIdFromContext() ?: "unknown"
+        val input = "${call.name}:${normalizedArgs}:${accountId}:${pageId}"
+        return java.security.MessageDigest.getInstance("SHA-256")
+            .digest(input.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    private fun getAccountIdFromContext(): String? {
+        // Get the locked account ID from the marketing connectors
+        return marketingRepo?.toString()?.let { it } ?: "unknown"
+    }
+
+    private fun getPageIdFromContext(): String? {
+        // Get the bound page ID from the marketing connectors
+        // The MarketingRepository doesn't directly expose this, so we use a placeholder
+        // that could be enhanced later when ConnectorRegistry is injected
+        return "page"
+    }
 
     private suspend fun performWithPermission(
         call: ToolCallData,

@@ -264,6 +264,7 @@ class AppContainer(val appContext: Context) {
         todoStore = todoStore,
         repoMap = repoMap,
         cavemanSettings = { settings.settings.first().also { cavemanSettings.set(it); disabledSkills.set(it.disabledSkills) } },
+        marketingRepo = marketing,
     )
     val runManager = com.androidharness.app.agent.RunManager(
         context = appContext,
