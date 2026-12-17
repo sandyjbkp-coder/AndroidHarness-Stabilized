@@ -218,3 +218,99 @@ data class MarketingKbDoc(
     val isDemo: Boolean = false,
     val createdAt: Long,
 )
+
+
+/**
+ * Persistent record of a tool call execution for diagnostics and replay.
+ */
+@Entity(
+    tableName = "tool_call_records",
+    indices = [
+        Index("toolName"),
+        Index("executionId"),
+        Index("timestamp"),
+        Index("success"),
+    ],
+)
+data class ToolCallRecord(
+    @PrimaryKey(autoGenerate = true) val rowId: Long = 0,
+    val executionId: String,
+    val toolName: String,
+    val externalId: String? = null,
+    val argumentsJson: String,
+    val resultJson: String,
+    val success: Boolean,
+    val errorMessage: String? = null,
+    val durationMs: Long = 0,
+    val timestamp: Long = System.currentTimeMillis(),
+)
+
+/**
+ * Deduplicated failure fingerprint for the persistent failure guard.
+ */
+@Entity(
+    tableName = "failure_patterns",
+    indices = [
+        Index("toolName"),
+        Index("fingerprint", unique = true),
+        Index("errorCode"),
+        Index("resolved"),
+    ],
+)
+data class FailurePattern(
+    @PrimaryKey(autoGenerate = true) val rowId: Long = 0,
+    val fingerprint: String,
+    val toolName: String,
+    val accountId: String,
+    val pageId: String? = null,
+    val firstSeen: Long = System.currentTimeMillis(),
+    val lastSeen: Long = System.currentTimeMillis(),
+    val count: Int = 1,
+    val lastErrorCode: String? = null,
+    val lastHttpStatus: Int? = null,
+    val resolved: Boolean = false,
+    val resolvedAt: Long? = null,
+)
+
+/**
+ * Corrective action linked to a failure pattern.
+ */
+@Entity(
+    tableName = "corrective_actions",
+    indices = [
+        Index("failurePatternId"),
+        Index("verified"),
+    ],
+)
+data class CorrectiveAction(
+    @PrimaryKey(autoGenerate = true) val rowId: Long = 0,
+    val failurePatternId: Long,
+    val actionDescription: String,
+    val payloadJson: String? = null,
+    val verified: Boolean = false,
+    val verifiedAt: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/**
+ * Per-tool/day execution rollup statistics.
+ */
+@Entity(
+    tableName = "tool_execution_stats",
+    indices = [
+        Index("toolName"),
+        Index("date"),
+    ],
+)
+data class ToolExecutionStat(
+    @PrimaryKey(autoGenerate = true) val rowId: Long = 0,
+    val toolName: String,
+    val date: String,
+    val totalCalls: Int = 0,
+    val successfulCalls: Int = 0,
+    val failedCalls: Int = 0,
+    val totalExecutionTimeMs: Long = 0,
+    val avgExecutionTimeMs: Double = 0.0,
+    val lastErrorCode: String? = null,
+)
+
