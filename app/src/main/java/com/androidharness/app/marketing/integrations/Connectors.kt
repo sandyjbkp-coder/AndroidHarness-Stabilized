@@ -86,7 +86,7 @@ object MarketingDiagnostics {
         // Persist to Room (fire-and-forget, best effort)
         repo?.let { repo ->
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                repo.insertMarketingDiagnostics(
+                repo.recordMarketingDiagnostics(
                     com.androidharness.app.marketing.database.MarketingDiagnosticsEntity(
                         executionId = "", // will be filled by caller via executionId parameter
                         toolName = "",
