@@ -463,107 +463,107 @@ abstract class AppDatabase : RoomDatabase() {
                 // marketing_diagnostics — durable Graph/API error history (read-only forensics).
                 db.execSQL(
                     """
-                    CREATE TABLE IF NOT EXISTS \`marketing_diagnostics\` (
-                      \`rowId\` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                      \`executionId\` TEXT NOT NULL,
-                      \`toolName\` TEXT NOT NULL,
-                      \`httpStatus\` INTEGER NOT NULL,
-                      \`graphVersion\` TEXT,
-                      \`endpoint\` TEXT,
-                      \`requestId\` TEXT,
-                      \`fbtraceId\` TEXT,
-                      \`redactedBody\` TEXT NOT NULL,
-                      \`createdAt\` INTEGER NOT NULL
+                    CREATE TABLE IF NOT EXISTS `marketing_diagnostics` (
+                      `rowId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                      `executionId` TEXT NOT NULL,
+                      `toolName` TEXT NOT NULL,
+                      `httpStatus` INTEGER NOT NULL,
+                      `graphVersion` TEXT,
+                      `endpoint` TEXT,
+                      `requestId` TEXT,
+                      `fbtraceId` TEXT,
+                      `redactedBody` TEXT NOT NULL,
+                      `createdAt` INTEGER NOT NULL
                     )
                     """.trimIndent()
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_marketing_diagnostics_executionId\` ON \`marketing_diagnostics\` (\`executionId\`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_marketing_diagnostics_createdAt\` ON \`marketing_diagnostics\` (\`createdAt\`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_marketing_diagnostics_toolName\` ON \`marketing_diagnostics\` (\`toolName\`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_marketing_diagnostics_httpStatus\` ON \`marketing_diagnostics\` (\`httpStatus\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_diagnostics_executionId` ON `marketing_diagnostics` (`executionId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_diagnostics_createdAt` ON `marketing_diagnostics` (`createdAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_diagnostics_toolName` ON `marketing_diagnostics` (`toolName`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_diagnostics_httpStatus` ON `marketing_diagnostics` (`httpStatus`)")
 
                 // tool_call_records — durable record of every tool execution.
                 db.execSQL(
                     """
-                    CREATE TABLE IF NOT EXISTS \`tool_call_records\` (
-                      \`rowId\` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                      \`executionId\` TEXT NOT NULL,
-                      \`toolName\` TEXT NOT NULL,
-                      \`redactedArgs\` TEXT NOT NULL,
-                      \`redactedResult\` TEXT NOT NULL,
-                      \`success\` INTEGER NOT NULL,
-                      \`durationMs\` INTEGER NOT NULL,
-                      \`timestamp\` INTEGER NOT NULL,
-                      \`accountId\` TEXT,
-                      \`pageId\` TEXT
+                    CREATE TABLE IF NOT EXISTS `tool_call_records` (
+                      `rowId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                      `executionId` TEXT NOT NULL,
+                      `toolName` TEXT NOT NULL,
+                      `redactedArgs` TEXT NOT NULL,
+                      `redactedResult` TEXT NOT NULL,
+                      `success` INTEGER NOT NULL,
+                      `durationMs` INTEGER NOT NULL,
+                      `timestamp` INTEGER NOT NULL,
+                      `accountId` TEXT,
+                      `pageId` TEXT
                     )
                     """.trimIndent()
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_tool_call_records_executionId\` ON \`tool_call_records\` (\`executionId\`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_tool_call_records_toolName\` ON \`tool_call_records\` (\`toolName\`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_tool_call_records_timestamp\` ON \`tool_call_records\` (\`timestamp\`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_tool_call_records_success\` ON \`tool_call_records\` (\`success\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tool_call_records_executionId` ON `tool_call_records` (`executionId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tool_call_records_toolName` ON `tool_call_records` (`toolName`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tool_call_records_timestamp` ON `tool_call_records` (`timestamp`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tool_call_records_success` ON `tool_call_records` (`success`)")
 
                 // failure_patterns — deduplicated failure fingerprints for persistent guard.
                 db.execSQL(
                     """
-                    CREATE TABLE IF NOT EXISTS \`failure_patterns\` (
-                      \`rowId\` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                      \`fingerprint\` TEXT NOT NULL UNIQUE,
-                      \`toolName\` TEXT NOT NULL,
-                      \`accountId\` TEXT NOT NULL,
-                      \`pageId\` TEXT,
-                      \`firstSeen\` INTEGER NOT NULL,
-                      \`lastSeen\` INTEGER NOT NULL,
-                      \`count\` INTEGER NOT NULL DEFAULT 1,
-                      \`lastErrorCode\` TEXT,
-                      \`lastHttpStatus\` INTEGER,
-                      \`resolved\` INTEGER NOT NULL DEFAULT 0,
-                      \`resolvedAt\` INTEGER
+                    CREATE TABLE IF NOT EXISTS `failure_patterns` (
+                      `rowId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                      `fingerprint` TEXT NOT NULL UNIQUE,
+                      `toolName` TEXT NOT NULL,
+                      `accountId` TEXT NOT NULL,
+                      `pageId` TEXT,
+                      `firstSeen` INTEGER NOT NULL,
+                      `lastSeen` INTEGER NOT NULL,
+                      `count` INTEGER NOT NULL DEFAULT 1,
+                      `lastErrorCode` TEXT,
+                      `lastHttpStatus` INTEGER,
+                      `resolved` INTEGER NOT NULL DEFAULT 0,
+                      `resolvedAt` INTEGER
                     )
                     """.trimIndent()
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_failure_patterns_fingerprint\` ON \`failure_patterns\` (\`fingerprint\`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_failure_patterns_toolName\` ON \`failure_patterns\` (\`toolName\`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_failure_patterns_resolved\` ON \`failure_patterns\` (\`resolved\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_failure_patterns_fingerprint` ON `failure_patterns` (`fingerprint`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_failure_patterns_toolName` ON `failure_patterns` (`toolName`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_failure_patterns_resolved` ON `failure_patterns` (`resolved`)")
 
                 // corrective_actions — linked to failure patterns.
                 db.execSQL(
                     """
-                    CREATE TABLE IF NOT EXISTS \`corrective_actions\` (
-                      \`rowId\` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                      \`failurePatternId\` INTEGER NOT NULL,
-                      \`actionDescription\` TEXT NOT NULL,
-                      \`payloadJson\` TEXT,
-                      \`verified\` INTEGER NOT NULL DEFAULT 0,
-                      \`verifiedAt\` INTEGER,
-                      \`createdAt\` INTEGER NOT NULL,
-                      FOREIGN KEY(\`failurePatternId\`) REFERENCES \`failure_patterns\`(\`rowId\`) ON DELETE CASCADE
+                    CREATE TABLE IF NOT EXISTS `corrective_actions` (
+                      `rowId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                      `failurePatternId` INTEGER NOT NULL,
+                      `actionDescription` TEXT NOT NULL,
+                      `payloadJson` TEXT,
+                      `verified` INTEGER NOT NULL DEFAULT 0,
+                      `verifiedAt` INTEGER,
+                      `createdAt` INTEGER NOT NULL,
+                      FOREIGN KEY(`failurePatternId`) REFERENCES `failure_patterns`(`rowId`) ON DELETE CASCADE
                     )
                     """.trimIndent()
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_corrective_actions_failurePatternId\` ON \`corrective_actions\` (\`failurePatternId\`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_corrective_actions_verified\` ON \`corrective_actions\` (\`verified\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_corrective_actions_failurePatternId` ON `corrective_actions` (`failurePatternId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_corrective_actions_verified` ON `corrective_actions` (`verified`)")
 
                 // tool_execution_stats — per-tool/day rollup.
                 db.execSQL(
                     """
-                    CREATE TABLE IF NOT EXISTS \`tool_execution_stats\` (
-                      \`rowId\` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                      \`toolName\` TEXT NOT NULL,
-                      \`date\` TEXT NOT NULL,
-                      \`totalCalls\` INTEGER NOT NULL DEFAULT 0,
-                      \`successfulCalls\` INTEGER NOT NULL DEFAULT 0,
-                      \`failedCalls\` INTEGER NOT NULL DEFAULT 0,
-                      \`totalExecutionTimeMs\` INTEGER NOT NULL DEFAULT 0,
-                      \`avgExecutionTimeMs\` REAL NOT NULL DEFAULT 0.0,
-                      \`lastErrorCode\` TEXT,
-                      UNIQUE(\`toolName\`, \`date\`)
+                    CREATE TABLE IF NOT EXISTS `tool_execution_stats` (
+                      `rowId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                      `toolName` TEXT NOT NULL,
+                      `date` TEXT NOT NULL,
+                      `totalCalls` INTEGER NOT NULL DEFAULT 0,
+                      `successfulCalls` INTEGER NOT NULL DEFAULT 0,
+                      `failedCalls` INTEGER NOT NULL DEFAULT 0,
+                      `totalExecutionTimeMs` INTEGER NOT NULL DEFAULT 0,
+                      `avgExecutionTimeMs` REAL NOT NULL DEFAULT 0.0,
+                      `lastErrorCode` TEXT,
+                      UNIQUE(`toolName`, `date`)
                     )
                     """.trimIndent()
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_tool_execution_stats_toolName\` ON \`tool_execution_stats\` (\`toolName\`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_tool_execution_stats_date\` ON \`tool_execution_stats\` (\`date\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tool_execution_stats_toolName` ON `tool_execution_stats` (`toolName`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tool_execution_stats_date` ON `tool_execution_stats` (`date`)")
             }
         }
 
