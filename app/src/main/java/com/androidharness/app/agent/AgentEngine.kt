@@ -873,6 +873,45 @@ class AgentEngine(
         return "page"
     }
 
+    /**
+     * Extracts Meta Graph API error code from error response body.
+     */
+    private fun extractErrorCode(errorText: String): String? {
+        val codeRegex = Regex("""\"code\"\s*:\s*(\d+)""")
+        return codeRegex.find(errorText)?.groupValues?.getOrNull(1)
+    }
+
+    /**
+     * Extracts Meta Graph API error sub-code from error response body.
+     */
+    private fun extractErrorSubCode(errorText: String): String? {
+        val subCodeRegex = Regex("""\"error_subcode\"\s*:\s*(\d+)""")
+        return subCodeRegex.find(errorText)?.groupValues?.getOrNull(1)
+    }
+
+    /**
+     * Extracts fbtrace_id from error response body.
+     */
+    private fun extractFbtraceId(errorText: String): String? {
+        val fbtraceRegex = Regex("""\"fbtrace_id\"\s*:\s*\"([^\"]+)\"""")
+        return fbtraceRegex.find(errorText)?.groupValues?.getOrNull(1)
+    }
+
+    /**
+     * Classifies error type from error response for failure pattern classification.
+     */
+    private fun classifyError(errorText: String): String {
+        val error = errorText.lowercase()
+        return when {
+            error.contains("permission") || error.contains("unauthorized") || error.contains("403") -> "PERMISSION_ERROR"
+            error.contains("not found") || error.contains("does not exist") || error.contains("404") -> "NOT_FOUND"
+            error.contains("rate limit") || error.contains("429") -> "RATE_LIMIT"
+            error.contains("validation") || error.contains("invalid parameter") || error.contains("100") -> "VALIDATION_ERROR"
+            error.contains("network") || error.contains("timeout") || error.contains("connection") -> "NETWORK_ERROR"
+            else -> "API_ERROR"
+        }
+    }
+
     private suspend fun performWithPermission(
         call: ToolCallData,
         mode: PermissionMode,

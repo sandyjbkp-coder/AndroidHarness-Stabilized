@@ -269,4 +269,7 @@ class MarketingRepository(private val dao: MarketingDao) {
 
     suspend fun getFailurePatternByErrorCode(errorCode: String, toolName: String): FailurePattern? =
         dao.getFailurePatternByErrorCode(errorCode, toolName)
+
+    suspend fun insertToolCallRecord(record: ToolCallRecord): Long = dao.insertToolCallRecord(record)
+    suspend fun insertToolExecutionStat(stat: ToolExecutionStat): Long = dao.insertToolExecutionStat(stat)
 }
