@@ -730,7 +730,7 @@ class AgentEngine(
     ): ToolResult {
         kotlin.coroutines.coroutineContext[TaskBudget]?.check()
         val ledger = kotlin.coroutines.coroutineContext[RecoveryLedger]
-        
+
         // Fix 5 — Pre-call failure investigation: check for known failure patterns before executing
         val preFlight = runCatching {
             marketingRepo?.getFailurePatternByErrorCode("", call.name)
@@ -744,32 +744,19 @@ class AgentEngine(
             )
         }
 
-            // Also check for exact fingerprint match before executing
-            val fingerprint = generateFailureFingerprint(call)
-            val fingerprintMatch = runCatching {
-                marketingRepo?.getFailurePatternByFingerprint(fingerprint)
-            }.getOrNull()
-            if (fingerprintMatch != null && !fingerprintMatch.resolved) {
-                return ToolResult(
-                    false,
-                    "Blocked: exact fingerprint match for ${call.name} (fingerprint: ${fingerprintMatch.fingerprint}). " +
-                    "Previous error: ${fingerprintMatch.lastErrorCode ?: "unknown"}. " +
-                    "Change the inputs or inspect current state before retrying.",
-                )
-            }
-            
-            // Also check error code based patterns
-            val preFlight = runCatching {
-                marketingRepo?.getFailurePatternByErrorCode("", call.name)
-            }.getOrNull()
-            if (preFlight != null && preFailurePatternBlocks(call, preFlight)) {
-                return ToolResult(
-                    false,
-                    "Blocked: previous failure pattern for ${call.name} (lastErrorCode=${preFlight.lastErrorCode ?: "unknown"}). " +
-                    "Previous fingerprint: ${preFlight.fingerprint}. " +
-                    "Change the inputs or inspect current state before retrying.",
-                )
-            }
+        // Also check for exact fingerprint match before executing
+        val fingerprint = generateFailureFingerprint(call)
+        val fingerprintMatch = runCatching {
+            marketingRepo?.getFailurePatternByFingerprint(fingerprint)
+        }.getOrNull()
+        if (fingerprintMatch != null && !fingerprintMatch.resolved) {
+            return ToolResult(
+                false,
+                "Blocked: exact fingerprint match for ${call.name} (fingerprint: ${fingerprintMatch.fingerprint}). " +
+                "Previous error: ${fingerprintMatch.lastErrorCode ?: "unknown"}. " +
+                "Change the inputs or inspect current state before retrying.",
+            )
+        }
 
         val cached = if (registry.get(call.name)?.isReadOnly == false) ledger?.result(call) else null
         val startedAt = System.currentTimeMillis()
@@ -778,7 +765,7 @@ class AgentEngine(
             requestOptions, config, apiKey, registry, resolveSubagentModel, emitEvent,
         )
         val finishedAt = System.currentTimeMillis()
-        
+
         // Record the tool call for durable diagnostics (Phase 10.2)
         try {
             val record = com.androidharness.app.marketing.database.ToolCallRecord(
@@ -796,18 +783,15 @@ class AgentEngine(
         } catch (e: Exception) {
             // Best-effort diagnostics; never block execution
         }
-        
+
         // Record failure pattern if the tool failed
         if (!result.ok) {
             val errorCode = extractErrorCode(result.output)
-            val errorSubCode = extractErrorSubCode(result.output)
             val errorType = classifyError(result.output)
-            val fbtraceId = extractFbtraceId(result.output)
-            
             val existingPattern = runCatching {
                 marketingRepo?.getFailurePatternByErrorCode(errorCode ?: "", call.name)
             }.getOrNull()
-            
+
             if (existingPattern != null) {
                 // Update existing pattern
                 marketingRepo?.updateFailurePattern(
@@ -826,7 +810,7 @@ class AgentEngine(
                         firstSeen = System.currentTimeMillis(),
                         lastSeen = System.currentTimeMillis(),
                         count = 1,
-                        lastErrorCode = extractErrorCode(result.output),
+                        lastErrorCode = errorCode,
                         lastHttpStatus = null,
                         resolved = false,
                         resolvedAt = null,
@@ -834,12 +818,7 @@ class AgentEngine(
                 )
             }
         }
-        
-        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                )
-            }
-        }
-        
+
         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             emitEvent(AgentEvent.ToolMessageCommitted(ChatMessage(
                 role = Role.TOOL, text = result.output, toolCallId = call.id,
