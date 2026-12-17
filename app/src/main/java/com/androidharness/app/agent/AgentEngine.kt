@@ -792,10 +792,9 @@ class AgentEngine(
         } catch (e: Exception) {
             // Best-effort diagnostics; never block execution
         }
-
+        
         // Record failure pattern if the tool failed
         if (!result.ok) {
-            val errorMessage = result.output ?: ""
             val errorCode = extractErrorCode(result.output)
             val errorSubCode = extractErrorSubCode(result.output)
             val errorType = classifyError(result.output)
@@ -828,6 +827,11 @@ class AgentEngine(
                         resolved = false,
                         resolvedAt = null,
                     )
+                )
+            }
+        }
+        
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 )
             }
         }

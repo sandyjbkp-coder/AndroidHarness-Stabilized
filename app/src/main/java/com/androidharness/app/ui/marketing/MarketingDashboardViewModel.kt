@@ -260,7 +260,7 @@ class MarketingDashboardViewModel(
         _state.value = _state.value.copy(attachRunning = true, attachResult = "RUNNING correlation=${com.androidharness.app.marketing.orchestration.DeterministicExecutor.newExecutionId()} args=${com.androidharness.app.marketing.orchestration.DeterministicExecutor.serializeSorted(args)}")
         viewModelScope.launch {
             val record = com.androidharness.app.marketing.orchestration.DeterministicExecutor.executeOnce(
-                tool = tool, args = args, caller = "native-campaigns-tab",
+                tool = tool, args = args, caller = "native-campaigns-tab", repo = repo,
             )
             runCatching {
                 repo.addReport(

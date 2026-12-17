@@ -48,6 +48,12 @@ object DeterministicExecutor {
         override fun walk(path: String): Sequence<FsNode> = emptySequence()
     }
 
+    /**
+     * Marketing repository for durable diagnostics recording.
+     * Injected by callers (e.g., ViewModel) to avoid circular dependencies.
+     */
+    var repo: com.androidharness.app.marketing.database.MarketingRepository? = null
+
     enum class Outcome { SUCCESS, FAILED, TIMEOUT, UNKNOWN }
 
     data class ArgSpec(val name: String, val required: Boolean = true, val pattern: Regex? = null)
@@ -146,7 +152,7 @@ object DeterministicExecutor {
                 when {
                     result == null -> {
                         val text = "correlation=$executionId caller=$caller TIMEOUT after ${timeoutMs}ms (cancelled, NOT retried) args=$serialized"
-                        MarketingDiagnostics.record(0, null, "tool:${tool.name}", executionId, null, text)
+                        MarketingDiagnostics.record(0, null, "tool:${tool.name}", executionId, null, text, repo)
                         ExecutionRecord(executionId, tool.name, started, finished, Outcome.TIMEOUT, serialized, text)
                     }
                     result.ok -> {
@@ -155,7 +161,7 @@ object DeterministicExecutor {
                     }
                     else -> {
                         val text = "correlation=$executionId caller=$caller FAILED args=$serialized result=${result.output}"
-                        MarketingDiagnostics.record(0, null, "tool:${tool.name}", executionId, null, text.take(2000))
+                        MarketingDiagnostics.record(0, null, "tool:${tool.name}", executionId, null, text.take(2000), repo)
                         ExecutionRecord(executionId, tool.name, started, finished, Outcome.FAILED, serialized, text)
                     }
                 }
@@ -168,7 +174,7 @@ object DeterministicExecutor {
             ExecutionRecord(executionId, tool.name, started, System.currentTimeMillis(), Outcome.UNKNOWN, serialized, text)
         } catch (e: Exception) {
             val text = "correlation=$executionId caller=$caller EXCEPTION ${e.javaClass.simpleName}: ${e.message} args=$serialized"
-            MarketingDiagnostics.record(0, null, "tool:${tool.name}", executionId, null, text.take(2000))
+            MarketingDiagnostics.record(0, null, "tool:${tool.name}", executionId, null, text.take(2000), repo)
             ExecutionRecord(executionId, tool.name, started, System.currentTimeMillis(), Outcome.FAILED, serialized, text)
         } finally {
             inFlight.remove(dedupeKey)
