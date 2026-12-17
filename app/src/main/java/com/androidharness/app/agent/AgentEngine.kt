@@ -33,6 +33,10 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.text.Regex
+import com.androidharness.app.marketing.database.FailurePattern
+import com.androidharness.app.marketing.database.MarketingDiagnosticsEntity
+import com.androidharness.app.marketing.database.ToolCallRecord
 
 enum class PermissionMode(val label: String) {
     CONFIRM_ALL("Confirm everything"),
