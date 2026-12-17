@@ -404,8 +404,13 @@ interface HarnessDao {
         com.androidharness.app.marketing.database.MarketingApproval::class,
         com.androidharness.app.marketing.database.MarketingSyncQueueItem::class,
         com.androidharness.app.marketing.database.MarketingKbDoc::class,
+        com.androidharness.app.marketing.database.ToolCallRecord::class,
+        com.androidharness.app.marketing.database.FailurePattern::class,
+        com.androidharness.app.marketing.database.CorrectiveAction::class,
+        com.androidharness.app.marketing.database.ToolExecutionStat::class,
+        com.androidharness.app.marketing.database.MarketingDiagnosticsEntity::class,
     ],
-    version = 19,
+    version = 20,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -450,6 +455,118 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_metrics_isDemo` ON `marketing_metrics` (`isDemo`)")
             }
         }
+
+
+        /** v19 -> v20: durable Phase 10.2 tables (marketing_diagnostics, tool_call_records, failure_patterns, corrective_actions, tool_execution_stats). */
+        val MIGRATION_19_20 = object : androidx.room.migration.Migration(19, 20) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                // marketing_diagnostics — durable Graph/API error history (read-only forensics).
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS \`marketing_diagnostics\` (
+                      \`rowId\` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                      \`executionId\` TEXT NOT NULL,
+                      \`toolName\` TEXT NOT NULL,
+                      \`httpStatus\` INTEGER NOT NULL,
+                      \`graphVersion\` TEXT,
+                      \`endpoint\` TEXT,
+                      \`requestId\` TEXT,
+                      \`fbtraceId\` TEXT,
+                      \`redactedBody\` TEXT NOT NULL,
+                      \`createdAt\` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_marketing_diagnostics_executionId\` ON \`marketing_diagnostics\` (\`executionId\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_marketing_diagnostics_createdAt\` ON \`marketing_diagnostics\` (\`createdAt\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_marketing_diagnostics_toolName\` ON \`marketing_diagnostics\` (\`toolName\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_marketing_diagnostics_httpStatus\` ON \`marketing_diagnostics\` (\`httpStatus\`)")
+
+                // tool_call_records — durable record of every tool execution.
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS \`tool_call_records\` (
+                      \`rowId\` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                      \`executionId\` TEXT NOT NULL,
+                      \`toolName\` TEXT NOT NULL,
+                      \`redactedArgs\` TEXT NOT NULL,
+                      \`redactedResult\` TEXT NOT NULL,
+                      \`success\` INTEGER NOT NULL,
+                      \`durationMs\` INTEGER NOT NULL,
+                      \`timestamp\` INTEGER NOT NULL,
+                      \`accountId\` TEXT,
+                      \`pageId\` TEXT
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_tool_call_records_executionId\` ON \`tool_call_records\` (\`executionId\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_tool_call_records_toolName\` ON \`tool_call_records\` (\`toolName\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_tool_call_records_timestamp\` ON \`tool_call_records\` (\`timestamp\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_tool_call_records_success\` ON \`tool_call_records\` (\`success\`)")
+
+                // failure_patterns — deduplicated failure fingerprints for persistent guard.
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS \`failure_patterns\` (
+                      \`rowId\` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                      \`fingerprint\` TEXT NOT NULL UNIQUE,
+                      \`toolName\` TEXT NOT NULL,
+                      \`accountId\` TEXT NOT NULL,
+                      \`pageId\` TEXT,
+                      \`firstSeen\` INTEGER NOT NULL,
+                      \`lastSeen\` INTEGER NOT NULL,
+                      \`count\` INTEGER NOT NULL DEFAULT 1,
+                      \`lastErrorCode\` TEXT,
+                      \`lastHttpStatus\` INTEGER,
+                      \`resolved\` INTEGER NOT NULL DEFAULT 0,
+                      \`resolvedAt\` INTEGER
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_failure_patterns_fingerprint\` ON \`failure_patterns\` (\`fingerprint\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_failure_patterns_toolName\` ON \`failure_patterns\` (\`toolName\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_failure_patterns_resolved\` ON \`failure_patterns\` (\`resolved\`)")
+
+                // corrective_actions — linked to failure patterns.
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS \`corrective_actions\` (
+                      \`rowId\` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                      \`failurePatternId\` INTEGER NOT NULL,
+                      \`actionDescription\` TEXT NOT NULL,
+                      \`payloadJson\` TEXT,
+                      \`verified\` INTEGER NOT NULL DEFAULT 0,
+                      \`verifiedAt\` INTEGER,
+                      \`createdAt\` INTEGER NOT NULL,
+                      FOREIGN KEY(\`failurePatternId\`) REFERENCES \`failure_patterns\`(\`rowId\`) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_corrective_actions_failurePatternId\` ON \`corrective_actions\` (\`failurePatternId\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_corrective_actions_verified\` ON \`corrective_actions\` (\`verified\`)")
+
+                // tool_execution_stats — per-tool/day rollup.
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS \`tool_execution_stats\` (
+                      \`rowId\` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                      \`toolName\` TEXT NOT NULL,
+                      \`date\` TEXT NOT NULL,
+                      \`totalCalls\` INTEGER NOT NULL DEFAULT 0,
+                      \`successfulCalls\` INTEGER NOT NULL DEFAULT 0,
+                      \`failedCalls\` INTEGER NOT NULL DEFAULT 0,
+                      \`totalExecutionTimeMs\` INTEGER NOT NULL DEFAULT 0,
+                      \`avgExecutionTimeMs\` REAL NOT NULL DEFAULT 0.0,
+                      \`lastErrorCode\` TEXT,
+                      UNIQUE(\`toolName\`, \`date\`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_tool_execution_stats_toolName\` ON \`tool_execution_stats\` (\`toolName\`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS \`index_tool_execution_stats_date\` ON \`tool_execution_stats\` (\`date\`)")
+            }
+        }
+
 
         /** v17 -> v18: historical daily metric columns (additive, nullable). */
         val MIGRATION_17_18 = object : androidx.room.migration.Migration(17, 18) {

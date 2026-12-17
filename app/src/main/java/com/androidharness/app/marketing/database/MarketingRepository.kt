@@ -248,4 +248,16 @@ class MarketingRepository(private val dao: MarketingDao) {
             .take(limit)
             .map { it.first }
     }
+
+    suspend fun recordMarketingDiagnostics(d: MarketingDiagnosticsEntity): Long =
+        dao.insertMarketingDiagnostics(d)
+
+    suspend fun insertFailurePattern(pattern: FailurePattern): Long =
+        dao.insertFailurePattern(pattern)
+
+    suspend fun updateFailurePattern(rowId: Long, count: Int, lastSeen: Long): Int =
+        dao.updateFailurePattern(rowId, count, lastSeen)
+
+    suspend fun getFailurePatternByErrorCode(errorCode: String, toolName: String): FailurePattern? =
+        dao.getFailurePatternByErrorCode(errorCode, toolName)
 }

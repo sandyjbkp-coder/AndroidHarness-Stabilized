@@ -186,4 +186,44 @@ interface MarketingDao {
 
     @Query("SELECT * FROM marketing_kb_docs ORDER BY createdAt DESC")
     suspend fun allKbDocs(): List<MarketingKbDoc>
+
+    // ---- tool call records ----
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertToolCallRecord(record: ToolCallRecord): Long
+
+    @Query("SELECT * FROM tool_call_records WHERE rowId = :rowId")
+    suspend fun getToolCallRecord(rowId: Long): ToolCallRecord?
+
+    @Query("SELECT * FROM tool_call_records ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun getRecentToolCallRecords(limit: Int = 100): List<ToolCallRecord>
+
+    // ---- diagnostics ----
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMarketingDiagnostics(d: MarketingDiagnosticsEntity): Long
+
+    // ---- tool execution stats ----
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertToolExecutionStat(stat: ToolExecutionStat): Long
+
+    @Query("SELECT * FROM tool_execution_stats WHERE toolName = :toolName AND date = :date")
+    suspend fun getToolExecutionStat(toolName: String, date: String): ToolExecutionStat?
+
+    @Query("SELECT * FROM tool_execution_stats WHERE toolName = :toolName ORDER BY date DESC LIMIT :limit")
+    suspend fun getToolExecutionStats(toolName: String, limit: Int = 30): List<ToolExecutionStat>
+
+    // ---- failure patterns ----
+    @Query("SELECT COUNT(*) FROM failure_patterns WHERE toolName = :toolName AND resolved = 1")
+    suspend fun countResolvedFailures(toolName: String): Int
+
+    @Query("SELECT * FROM failure_patterns WHERE resolved = 0 AND toolName = :toolName ORDER BY lastSeen DESC")
+    suspend fun getUnresolvedFailurePatterns(toolName: String): List<FailurePattern>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFailurePattern(pattern: FailurePattern): Long
+
+    @Query("UPDATE failure_patterns SET occurrenceCount = :count, lastSeen = :lastSeen WHERE rowId = :rowId")
+    suspend fun updateFailurePattern(rowId: Long, count: Int, lastSeen: Long): Int
+
+    @Query("SELECT * FROM failure_patterns WHERE errorCode = :errorCode AND toolName = :toolName ORDER BY lastSeen DESC LIMIT 1")
+    suspend fun getFailurePatternByErrorCode(errorCode: String, toolName: String): FailurePattern?
 }

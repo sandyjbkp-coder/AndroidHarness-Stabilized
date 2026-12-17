@@ -93,6 +93,15 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingPhase91Test" --no-daemon --stacktrace
+      # 3c. Phase 10.2 durable storage tests (diagnostics, tool-call recording, failure patterns)
+      - name: Phase 10.2 durable storage tests
+        id: phase102
+        env:
+          KEYSTORE_PASSWORD: [redacted] secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: [redacted] secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.database.MarketingDiagnosticsTest" --no-daemon --stacktrace
+
 
       # 4. Full APK build
       - name: APK build
@@ -187,6 +196,7 @@ jobs:
           FOUNDATION_RESULT: ${{ steps.foundation.outcome }}
           PHASE1_RESULT: ${{ steps.phase1.outcome }}
           PHASE91_RESULT: ${{ steps.phase91.outcome }}
+          PHASE102_RESULT: ${{ steps.phase102.outcome }}
           APK_RESULT: ${{ steps.apk.outcome }}
           VERIFY_RESULT: ${{ steps.verify.outcome }}
           UPLOAD_RESULT: ${{ steps.upload_apk.outcome }}
@@ -201,6 +211,7 @@ jobs:
             echo "| Foundation tests | $FOUNDATION_RESULT |"
             echo "| Marketing Phase 1 tests | $PHASE1_RESULT |"
             echo "| Phase 9.1 regression tests | $PHASE91_RESULT |"
+            echo "| Phase 10.2 durable storage tests | $PHASE102_RESULT |"
             echo "| APK build | $APK_RESULT |"
             echo "| APK verification | $VERIFY_RESULT |"
             echo "| APK upload | $UPLOAD_RESULT |"
