@@ -740,19 +740,32 @@ class AgentEngine(
             )
         }
 
-        // Also check for exact fingerprint match before executing
-        val fingerprint = generateFailureFingerprint(call)
-        val fingerprintMatch = runCatching {
-            marketingRepo?.getFailurePatternByFingerprint(fingerprint)
-        }.getOrNull()
-        if (fingerprintMatch != null && !fingerprintMatch.resolved) {
-            return ToolResult(
-                false,
-                "Blocked: exact fingerprint match for ${call.name} (fingerprint: ${fingerprintMatch.fingerprint}). " +
-                "Previous error: ${fingerprintMatch.lastErrorCode ?: "unknown"}. " +
-                "Change the inputs or inspect current state before retrying.",
-            )
-        }
+            // Also check for exact fingerprint match before executing
+            val fingerprint = generateFailureFingerprint(call)
+            val fingerprintMatch = runCatching {
+                marketingRepo?.getFailurePatternByFingerprint(fingerprint)
+            }.getOrNull()
+            if (fingerprintMatch != null && !fingerprintMatch.resolved) {
+                return ToolResult(
+                    false,
+                    "Blocked: exact fingerprint match for ${call.name} (fingerprint: ${fingerprintMatch.fingerprint}). " +
+                    "Previous error: ${fingerprintMatch.lastErrorCode ?: "unknown"}. " +
+                    "Change the inputs or inspect current state before retrying.",
+                )
+            }
+            
+            // Also check error code based patterns
+            val preFlight = runCatching {
+                marketingRepo?.getFailurePatternByErrorCode("", call.name)
+            }.getOrNull()
+            if (preFlight != null && preFailurePatternBlocks(call, preFlight)) {
+                return ToolResult(
+                    false,
+                    "Blocked: previous failure pattern for ${call.name} (lastErrorCode=${preFlight.lastErrorCode ?: "unknown"}). " +
+                    "Previous fingerprint: ${preFlight.fingerprint}. " +
+                    "Change the inputs or inspect current state before retrying.",
+                )
+            }
 
         val cached = if (registry.get(call.name)?.isReadOnly == false) ledger?.result(call) else null
         val startedAt = System.currentTimeMillis()
@@ -875,12 +888,12 @@ class AgentEngine(
             .joinToString("") { "%02x".format(it) }
     }
 
-    private fun getAccountIdFromContext(): String? {
+    private fun getAccountIdFromContext(): String {
         // Get the locked account ID from the marketing connectors
         return marketingRepo?.toString()?.let { it } ?: "unknown"
     }
 
-    private fun getPageIdFromContext(): String? {
+    private fun getPageIdFromContext(): String {
         // Get the bound page ID from the marketing connectors
         // The MarketingRepository doesn't directly expose this, so we use a placeholder
         // that could be enhanced later when ConnectorRegistry is injected
