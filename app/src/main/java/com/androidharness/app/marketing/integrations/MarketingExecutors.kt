@@ -215,12 +215,25 @@ class MetaSyncService(
         val forms = meta.listLeadForms(resolvedPage)
         var added = 0
         var seen = 0
+        var withAdId = 0
+        var withAdsetId = 0
+        var withCampaignId = 0
+        var failedForms = 0
+        var firstFieldError: String? = null
         for (formId in forms) {
             val leads = runCatching { meta.listFormLeads(formId) }
-                .onFailure { android.util.Log.w("MetaSync", "leads failed for form $formId: ${it.message}") }
+                .onFailure {
+                    failedForms++
+                    if (firstFieldError == null) firstFieldError = it.message
+                    android.util.Log.w("MetaSync", "leads failed for form $formId: ${it.message}")
+                }
                 .getOrDefault(emptyList())
             for (lead in leads) {
                 seen++
+                // Phase 9.1 Fix 4 evidence: count VERIFIED payload ids only.
+                if (!lead["__ad_id"].isNullOrBlank()) withAdId++
+                if (!lead["__adset_id"].isNullOrBlank()) withAdsetId++
+                if (!lead["__campaign_id"].isNullOrBlank()) withCampaignId++
                 val extId = lead["__lead_id"].orEmpty()
                 if (extId.isBlank()) continue
                 val existing = repo.leadByExternal(extId)
@@ -248,6 +261,12 @@ class MetaSyncService(
                 added++
             }
         }
-        return "Lead forms=${forms.size} leads_seen=$seen new=$added (deduped by externalId)"
+        val attribution = when {
+            seen > 0 && withCampaignId == 0 && withAdId == 0 && withAdsetId == 0 ->
+                "campaign_attribution=UNAVAILABLE (Graph returned no ad_id/adset_id/campaign_id for $seen leads; never inferred)"
+            else -> "campaign_attribution: leads_with_campaign_id=$withCampaignId/$seen leads_with_ad_id=$withAdId/$seen leads_with_adset_id=$withAdsetId/$seen"
+        }
+        val failures = if (failedForms > 0) " failed_forms=$failedForms first_error=${firstFieldError?.take(180) ?: "n/a"}" else ""
+        return "Lead forms=${forms.size} leads_seen=$seen new=$added (deduped by externalId); $attribution;$failures"
     }
 }

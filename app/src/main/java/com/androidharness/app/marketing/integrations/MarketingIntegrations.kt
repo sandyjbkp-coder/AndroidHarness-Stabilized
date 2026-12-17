@@ -25,17 +25,31 @@ interface CrmService {
     suspend fun searchLeads(query: String): List<Lead>
 }
 
+/** Phase 10.3: an accessible Facebook Page (display only — never carries tokens). */
+data class AccessiblePage(val id: String, val name: String)
+
 interface MetaAdsService {
     suspend fun listAdAccounts(): List<String>
     suspend fun listCampaigns(adAccountId: String): List<String>
     suspend fun fetchInsights(adAccountId: String, since: String, until: String): List<CampaignInsight>
     suspend fun listAdSets(adAccountId: String): List<String>
     suspend fun listAds(adAccountId: String): List<String>
+    /** Phase 10.2 read-only: ads under one ad set (GET only, typed rows). */
+    suspend fun listAdsByAdSet(adAccountId: String, adsetId: String): List<Map<String, String>>
     suspend fun listPages(): List<String>
+    /** Phase 10.3: typed accessible Pages (id+name only; tokens never leave the connector). */
+    suspend fun listAccessiblePages(): List<AccessiblePage>
     suspend fun listPixels(adAccountId: String): List<String>
     suspend fun createCampaign(
         adAccountId: String, name: String, objective: String = "OUTCOME_LEADS", paused: Boolean = true,
+        campaignDailyBudgetMinor: Long? = null, specialAdCategories: List<String> = emptyList(),
     ): String
+    /** Phase 10 read-back: typed object summary via API (never fabricated). */
+    suspend fun describeObject(objectId: String, fields: String): Map<String, String>
+    /** Phase 10: create an Instant Lead Form on a Page (Page token). Returns form id. */
+    suspend fun createLeadForm(pageId: String, formName: String, payloadJson: String): String
+    /** Phase 10: upload an ad image by URL; returns image hash for creatives. */
+    suspend fun uploadAdImage(adAccountId: String, imageUrl: String): String
     /** Instant Forms on the connected Page (needs Page token, not user token). */
     suspend fun listLeadForms(pageId: String): List<String>
     /** Leads of one form. Returns raw field_data maps (name/email/phone...). */

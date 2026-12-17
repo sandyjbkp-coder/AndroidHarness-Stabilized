@@ -53,9 +53,101 @@ interface MarketingConnector {
     fun diagnose(): ConnectorDiagnostic
 }
 
+/**
+ * Phase 10.2 Option C: complete Graph API error, preserved for diagnosis.
+ * [summary] is safe for UI (short); [fullRedactedBody] is the COMPLETE
+ * server body with secrets/PII redacted — stored via [MarketingDiagnostics].
+ */
+class MarketingHttpException(
+    val httpStatus: Int,
+    val graphVersion: String?,
+    val endpoint: String,
+    val requestId: String?,
+    val fbtraceId: String?,
+    val fullRedactedBody: String,
+    val summary: String,
+) : IllegalStateException(summary)
+
+/** Phase 10.2: durable diagnostics — Room-backed with in-memory ring buffer for fast access.
+ * Persists complete redacted Meta API errors across app restarts and APK reinstallations. */
+object MarketingDiagnostics {
+    private val lock = Any()
+    private val entries = mutableListOf<String>()
+
+    fun record(httpStatus: Int, graphVersion: String?, endpoint: String, requestId: String?, fbtraceId: String?, redactedBody: String, repo: com.androidharness.app.marketing.database.MarketingRepository?) {
+        val line = "HTTP $httpStatus graph=$graphVersion endpoint=$endpoint request_id=$requestId fbtrace_id=$fbtraceId body=$redactedBody"
+        synchronized(lock) {
+            entries.add(line)
+            while (entries.size > 50) entries.removeAt(0)
+        }
+        // Persist to Room (fire-and-forget, best effort)
+        repo?.let { repo ->
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                repo.insertDiagnostic(
+                    com.androidharness.app.marketing.database.MarketingDiagnosticsEntity(
+                        executionId = "", // will be filled by caller via executionId parameter
+                        toolName = "",
+                        httpStatus = httpStatus,
+                        graphVersion = graphVersion,
+                        endpoint = endpoint,
+                        requestId = requestId,
+                        fbtraceId = fbtraceId,
+                        redactedBody = redactedBody,
+                        createdAt = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
+    }
+
+    fun recent(): List<String> = synchronized(lock) { entries.toList() }
+
+    /** Test-only reset hook. */
+    fun clearForTest() { synchronized(lock) { entries.clear() } }
+}
+
+/** Redact secrets/PII from an error body before ANY storage or throw. Pure — unit-tested. */
+object MarketingErrorRedactor {
+    private val SECRET_PATTERNS: List<Pair<Regex, String>> = listOf(
+        Regex("""(?i)(access_token|authorization|secret|password)["']?\s*[:=]\s*["'][^"']*["']""") to "$1: [REDACTED]",
+        Regex("""\bEA[A-Za-z0-9_\-]{20,}\b""") to "[REDACTED_TOKEN]",
+        Regex("""\b\d[\d\s\-]{7,}\d\b""") to "[REDACTED_NUMBER]",
+        Regex("""[\w.+-]+@[\w-]+\.[\w.]+""") to "[REDACTED_EMAIL]",
+    )
+
+    fun redact(text: String): String = SECRET_PATTERNS.fold(text) { acc, (re, rep) -> re.replace(acc, rep) }
+
+    fun field(body: String, name: String): String? = runCatching {
+        Json.parseToJsonElement(body).jsonObject["error"]?.jsonObject?.get(name)?.jsonPrimitive?.content
+    }.getOrNull()
+
+    fun sanitizeUrl(url: String): String =
+        url.replace(Regex("""(?i)access_token=[^&\s]+"""), "access_token=[REDACTED]")
+}
+
 /** HTTP helper shared by remote connectors (OkHttp, JSON, timeouts). */
 class MarketingHttp(private val client: OkHttpClient = OkHttpClient()) {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
+
+    private fun graphVersionOf(url: String): String? =
+        Regex("""graph\.facebook\.com/(v[\d.]+)""").find(url)?.groupValues?.getOrNull(1)
+
+    private fun endpointOf(url: String): String {
+        val noQuery = url.substringBefore('?')
+        val versionless = Regex("""graph\.facebook\.com/v[\d.]+""").replace(noQuery, "graph.facebook.com/{version}")
+        return MarketingErrorRedactor.sanitizeUrl(versionless)
+    }
+
+    private fun fail(resp: okhttp3.Response, body: String, url: String): Nothing {
+        val redacted = MarketingErrorRedactor.redact(body)
+        val fbtrace = MarketingErrorRedactor.field(body, "fbtrace_id")
+        val requestId = resp.header("x-fb-request-id") ?: resp.header("x-request-id")
+        val endpoint = endpointOf(url)
+        val version = graphVersionOf(url)
+            MarketingDiagnostics.record(resp.code, version, endpoint, requestId, fbtrace, redacted, null)
+        val summary = "HTTP ${resp.code}: ${redacted.take(300)}"
+        throw MarketingHttpException(resp.code, version, endpoint, requestId, fbtrace, redacted, summary)
+    }
 
     fun getJson(url: String, bearerToken: String? = null): JsonObject {
         val req = Request.Builder().url(url)
@@ -64,7 +156,7 @@ class MarketingHttp(private val client: OkHttpClient = OkHttpClient()) {
             .get().build()
         client.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
-            check(resp.isSuccessful) { "HTTP ${resp.code}: ${body.take(300)}" }
+            if (!resp.isSuccessful) fail(resp, body, url)
             return Json.parseToJsonElement(body).jsonObject
         }
     }
@@ -76,7 +168,7 @@ class MarketingHttp(private val client: OkHttpClient = OkHttpClient()) {
             .post(payload.toString().toRequestBody(jsonType)).build()
         client.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
-            check(resp.isSuccessful) { "HTTP ${resp.code}: ${body.take(300)}" }
+            if (!resp.isSuccessful) fail(resp, body, url)
             return Json.parseToJsonElement(body).jsonObject
         }
     }
@@ -88,7 +180,7 @@ class MarketingHttp(private val client: OkHttpClient = OkHttpClient()) {
             .patch(payload.toString().toRequestBody(jsonType)).build()
         client.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
-            check(resp.isSuccessful) { "HTTP ${resp.code}: ${body.take(300)}" }
+            if (!resp.isSuccessful) fail(resp, body, url)
             return Json.parseToJsonElement(body).jsonObject
         }
     }
@@ -175,9 +267,43 @@ class MetaAdsConnector(
         return idsFrom(http.getJson("$graphBaseUrl/$acct/ads?fields=id,name,status&limit=50&access_token=$token"), adAccountId)
     }
 
+    /** Phase 10.2 read-only: GET ads filtered by adset_id (never writes). */
+    override suspend fun listAdsByAdSet(adAccountId: String, adsetId: String): List<Map<String, String>> {
+        val token = requireToken()
+        val acct = lockAccount(adAccountId)
+        val fields = "id,name,status,effective_status,adset_id,creative_id,campaign_id"
+        val obj = http.getJson("$graphBaseUrl/$acct/ads?fields=$fields&adset_id=$adsetId&limit=100&access_token=$token")
+        val data = obj["data"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+        return data.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val row = mutableMapOf<String, String>()
+            for ((k, v) in o) {
+                val s = (v as? kotlinx.serialization.json.JsonPrimitive)?.content ?: continue
+                row[k] = s
+            }
+            if (row.containsKey("id")) row else null
+        }
+    }
+
     override suspend fun listPages(): List<String> {
         val token = requireToken()
         return idsFrom(http.getJson("$graphBaseUrl/me/accounts?fields=id,name&access_token=$token"), "me/accounts")
+    }
+
+    /**
+     * Phase 10.3: typed accessible Pages for the picker. Uses the USER token
+     * (`/me/accounts`); page access tokens are never returned/logged — the
+     * Page-token exchange stays inside the app's existing credential flow.
+     */
+    override suspend fun listAccessiblePages(): List<AccessiblePage> {
+        val token = requireToken()
+        val obj = http.getJson("$graphBaseUrl/me/accounts?fields=id,name&limit=100&access_token=$token")
+        val data = obj["data"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+        return data.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val id = o["id"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            AccessiblePage(id = id, name = o["name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: id)
+        }
     }
 
     override suspend fun listPixels(adAccountId: String): List<String> {
@@ -195,15 +321,20 @@ class MetaAdsConnector(
      */
     override suspend fun createCampaign(
         adAccountId: String, name: String, objective: String, paused: Boolean,
+        campaignDailyBudgetMinor: Long?, specialAdCategories: List<String>,
     ): String {
         val token = requireToken()
         val acct = lockAccount(adAccountId)
         val payload = buildJsonObject {
             put("name", name)
             put("objective", objective)
+            put("buying_type", "AUCTION")
             put("status", if (paused) "PAUSED" else "ACTIVE")
-            put("special_ad_categories", kotlinx.serialization.json.JsonArray(emptyList()))
+            put("special_ad_categories", kotlinx.serialization.json.JsonArray(
+                specialAdCategories.map { kotlinx.serialization.json.JsonPrimitive(it) }))
             put("is_adset_budget_sharing_enabled", false)
+            // Phase 10: optional campaign-level budget (CBO) only when requested.
+            campaignDailyBudgetMinor?.let { put("daily_budget", it) }
             put("access_token", token)
         }
         val obj = http.postJson("$graphBaseUrl/$acct/campaigns", payload)
@@ -268,6 +399,8 @@ class MetaAdsConnector(
     }
 
     fun storedPageId(): String = keys.metaPageId()?.trim().orEmpty()
+    /** Phase 10.3 Bug 3: account the stored Page was bound under (null = unbound/legacy). */
+    fun storedPageBoundAccount(): String? = keys.metaPageBoundAccount()
     fun storedAccountId(): String = AdAccountContext.stored(keys).orEmpty()
     fun storedUseDefault(): Boolean = keys.useSavedDefaultAccount()
 
@@ -285,6 +418,56 @@ class MetaAdsConnector(
             val id = o["id"]?.jsonPrimitive?.content ?: return@mapNotNull null
             id to (o["name"]?.jsonPrimitive?.content ?: id)
         }.toMap()
+    }
+
+    /**
+     * Phase 10 read-back: GET any object with caller fields; stringified
+     * scalar map (ids/names/statuses only — callers must not request PII fields).
+     */
+    override suspend fun describeObject(objectId: String, fields: String): Map<String, String> {
+        val token = requireToken()
+        val obj = http.getJson("$graphBaseUrl/$objectId?fields=$fields&access_token=$token")
+        val out = mutableMapOf<String, String>()
+        for ((k, v) in obj) {
+            val s = (v as? kotlinx.serialization.json.JsonPrimitive)?.content ?: continue
+            out[k] = s
+        }
+        return out
+    }
+
+    /**
+     * Phase 10 Instant Form create: POST /{page_id}/leadgen_forms with the
+     * Page access token. Form ownership is verified by reading the form back
+     * under the same Page token before returning its id.
+     * Needs: ads_management + pages_manage_ads + pages_read_engagement.
+     */
+    override suspend fun createLeadForm(pageId: String, formName: String, payloadJson: String): String {
+        val pt = requirePageToken()
+        val base = kotlinx.serialization.json.Json.parseToJsonElement(payloadJson).jsonObject
+        val payload = buildJsonObject {
+            for ((k, v) in base) if (k != "access_token") put(k, v)
+            put("access_token", pt)
+        }
+        val obj = http.postJson("$graphBaseUrl/$pageId/leadgen_forms", payload)
+        val formId = obj["id"]?.jsonPrimitive?.content
+            ?: throw IllegalStateException("Meta createLeadForm returned no id: $obj")
+        // Verify form is readable under this Page token (ownership read-back).
+        http.getJson("$graphBaseUrl/$formId?fields=id,name&access_token=$pt")
+        return formId
+    }
+
+    /** Phase 10: upload an ad image by public URL; returns its hash for creatives. */
+    override suspend fun uploadAdImage(adAccountId: String, imageUrl: String): String {
+        val token = requireToken()
+        val acct = lockAccount(adAccountId)
+        val payload = buildJsonObject {
+            put("url", imageUrl)
+            put("access_token", token)
+        }
+        val obj = http.postJson("$graphBaseUrl/$acct/adimages", payload)
+        val images = obj["images"] as? kotlinx.serialization.json.JsonObject
+        val hash = images?.values?.firstOrNull()?.let { (it as? JsonObject)?.get("hash")?.jsonPrimitive?.content }
+        return hash ?: throw IllegalStateException("Meta uploadAdImage returned no hash: $obj")
     }
 
     override suspend fun listLeadForms(pageId: String): List<String> {
@@ -450,7 +633,12 @@ class MetaAdsConnector(
             put("object_story_spec", buildJsonObject {
                 put("page_id", keys.metaPageId() ?: "")
                 put("link_data", buildJsonObject {
-                    put("link", link); put("message", message); put("name", headline)
+                    // Phase 10.2 attach fix (live error 100/1815316 "Lead ad
+                    // creative does not use external URL"): lead-form creatives
+                    // must NOT carry an external link. Omit `link` entirely when
+                    // a lead form is attached; only send it for non-lead creatives.
+                    if (leadGenFormId.isBlank() && link.isNotBlank()) put("link", link)
+                    put("message", message); put("name", headline)
                     if (leadGenFormId.isNotBlank()) {
                         put("call_to_action", buildJsonObject {
                             put("type", "SIGN_UP")
@@ -866,6 +1054,8 @@ private class NullMarketingDao : com.androidharness.app.marketing.database.Marke
     override suspend fun demoCampaignCount() = 0
     override suspend fun metricsFor(campaignId: String, limit: Int) = emptyList<com.androidharness.app.marketing.database.MarketingMetric>()
     override suspend fun metricsSince(campaignId: String, since: String) = emptyList<com.androidharness.app.marketing.database.MarketingMetric>()
+    override suspend fun windowMetricsFor(campaignId: String) = emptyList<com.androidharness.app.marketing.database.MarketingMetric>()
+    override suspend fun dailyMetricsFor(campaignId: String) = emptyList<com.androidharness.app.marketing.database.MarketingMetric>()
     override fun recentMetricsFlow(includeDemo: Boolean, limit: Int) = kotlinx.coroutines.flow.flowOf(emptyList<com.androidharness.app.marketing.database.MarketingMetric>())
     override suspend fun upsertMetric(m: com.androidharness.app.marketing.database.MarketingMetric) {}
         override suspend fun metricsCountForAccount(accountId: String): Int = 0

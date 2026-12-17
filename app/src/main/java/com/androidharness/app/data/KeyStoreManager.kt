@@ -143,6 +143,10 @@ open class KeyStoreManager(context: Context) {
     fun putMetaPixelId(id: String) { prefs.edit().putString(KEY_META_PIXEL, id.trim()).apply() }
     fun metaPixelId(): String? = prefs.getString(KEY_META_PIXEL, null)?.trim()?.ifBlank { null }
     fun putMetaPageId(id: String) { prefs.edit().putString(KEY_META_PAGE, id.trim()).apply() }
+    /** Phase 10.3 Bug 3: account the selected Page was bound under (normalized act_...). */
+    fun putMetaPageBoundAccount(accountId: String) { prefs.edit().putString(KEY_META_PAGE_ACCOUNT, accountId.trim()).apply() }
+    fun metaPageBoundAccount(): String? = prefs.getString(KEY_META_PAGE_ACCOUNT, null)?.trim()?.ifBlank { null }
+    fun clearMetaPageBinding() { prefs.edit().remove(KEY_META_PAGE).remove(KEY_META_PAGE_ACCOUNT).apply() }
     fun putMetaAdAccountId(id: String) { prefs.edit().putString("meta_ad_account_id", id.trim()).apply() }
     fun metaAdAccountId(): String = prefs.getString("meta_ad_account_id", null)?.trim().orEmpty()
     /** Phase 7: saved default is used ONLY when the user explicitly opted in. Default OFF. */
@@ -204,6 +208,7 @@ open class KeyStoreManager(context: Context) {
         const val KEY_META_CAPI_ACCESS = "meta_capi_access_token"
         const val KEY_META_PIXEL = "meta_pixel_id"
         const val KEY_META_PAGE = "meta_page_id"
+        const val KEY_META_PAGE_ACCOUNT = "meta_page_bound_account"
         const val KEY_GOOGLE_ACCESS = "google_access_token"
         const val KEY_GOOGLE_REFRESH = "google_refresh_token"
         const val KEY_SHEETS_ID = "sheets_spreadsheet_id"

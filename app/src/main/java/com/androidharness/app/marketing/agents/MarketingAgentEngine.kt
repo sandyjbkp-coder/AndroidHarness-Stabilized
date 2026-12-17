@@ -352,14 +352,15 @@ class MarketingAgentEngine(
         else if (!lead.notes.contains("form=") && notesLen >= 10) { intent += 5; reasons += "some notes (+5)" }
 
         var score = completeness + intent
-        if (lead.source == "meta_ads") { score += 5; reasons += "paid source (+5)" }
+        // Phase 9.1 Fix 2 hardening: source/freshness are NOT intent evidence.
+        // A fresh complete meta_ads lead with long sync-metadata notes must
+        // stay below HOT; only status/notes intent (above) can reach HOT.
         if (lead.email.isNotBlank() && !(lead.email.contains("@") && !lead.email.contains(" "))) {
             score -= 10; reasons += "email looks invalid (-10)"
         }
         val phoneDigits = lead.phone.filter { it.isDigit() }
         if (lead.phone.isNotBlank() && phoneDigits.length < 7) { score -= 10; reasons += "phone looks short (-10)" }
-        val ageDays = (System.currentTimeMillis() - lead.createdAt) / 86_400_000L
-        if (lead.createdAt > 0 && ageDays in 0..6) { score += 5; reasons += "fresh lead (+5)" }
+        // (removed: paid-source +5 and freshness +5 — neither is intent evidence)
         return score.coerceIn(0, 100) to reasons
     }
 
@@ -384,12 +385,14 @@ class MarketingAgentEngine(
             val insights = mutableListOf<CampaignInsight>()
             for (c in campaigns) {
                 // Phase 9.1 Fix 1: reporter totals use the same window-only
-                // semantics as totals() — daily rows are trend history and
-                // must never be summed alongside window rows (was exactly 2x).
-                val allMetrics = repo.metricsFor(c.id, 365)
-                val windowRows = allMetrics.filter { it.date != it.dateStop }
-                val rows = if (windowRows.isNotEmpty()) windowRows
-                    else allMetrics.filter { it.date == it.dateStop && it.dateStop == allMetrics.maxOfOrNull { r -> r.dateStop } }
+                // semantics as totals() — dedicated window query, never a
+                // capped mixed list. Daily rows stay available for trends.
+                val windowRows = repo.windowMetrics(c.id, includeDemo)
+                val rows = if (windowRows.isNotEmpty()) windowRows else {
+                    val daily = repo.dailyMetrics(c.id, includeDemo)
+                    val latestStop = daily.maxOfOrNull { it.dateStop }
+                    if (latestStop == null) emptyList() else daily.filter { it.dateStop == latestStop }
+                }
                 for (m in rows) insights += toInsight(m, c)
             }
             val summary = MarketingReports.summarize(

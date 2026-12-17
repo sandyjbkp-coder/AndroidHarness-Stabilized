@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.put
 import com.androidharness.app.marketing.database.MarketingApproval
 import com.androidharness.app.marketing.database.MarketingCampaign
 import com.androidharness.app.marketing.database.MarketingDemoSeed
@@ -109,6 +110,18 @@ fun MarketingDashboardScreen(
                             if (state.includeDemo) "Including DEMO sample data" else "Real business data only",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        // Phase 10.3 Bug 3: same persisted selection everywhere.
+                        Text(
+                            "Account: ${state.boundAccountId ?: "none selected"} · Page: ${state.boundPageId ?: "none selected"}" +
+                                (state.boundPageId?.let { pid ->
+                                    val stale = state.boundPageAccountId != null && state.boundAccountId != null &&
+                                        com.androidharness.app.marketing.integrations.AdAccountContext.normalize(state.boundPageAccountId) !=
+                                        com.androidharness.app.marketing.integrations.AdAccountContext.normalize(state.boundAccountId)
+                                    if (stale) " (STALE binding — re-select Page in Settings)" else ""
+                                } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (state.boundPageId == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
@@ -284,11 +297,147 @@ private fun KpiCard(label: String, value: String, modifier: Modifier = Modifier)
 
 @Composable
 private fun CampaignsTab(state: MarketingUiState, vm: MarketingDashboardViewModel) {
-    if (state.campaigns.isEmpty()) {
-        EmptyState("No campaigns", "Campaigns will appear here once synced from Meta Ads or created locally. Demo samples live under Settings → Load demo data.")
-        return
-    }
+    var objective by remember { mutableStateOf("") }
+    var campaignName by remember { mutableStateOf("") }
+    var budgetMinor by remember { mutableStateOf("50000") }
+    var mode by remember { mutableStateOf(com.androidharness.app.marketing.orchestration.ExecutionMode.APPROVAL) }
+    var primaryText by remember { mutableStateOf("") }
+    var headline by remember { mutableStateOf("") }
+    var privacyUrl by remember { mutableStateOf("") }
+    // Phase 10.3 deterministic attach (existing approval-approved objects).
+    var attachAdsetId by remember { mutableStateOf("120251772505110629") }
+    var attachCampaignId by remember { mutableStateOf("120251772504730629") }
+    var attachFormId by remember { mutableStateOf("1647038573834691") }
+    var attachMessage by remember { mutableStateOf("Interested in learning more? Fill this short form and our admissions team will get back to you.") }
+    var attachHeadline by remember { mutableStateOf("Get in touch") }
     LazyColumn(Modifier.fillMaxSize().padding(12.dp)) {
+        item {
+            SectionCard("Attach Lead Ad — deterministic (no LLM)") {
+                Text(
+                    "Invokes marketing_attach_lead_ad directly with the exact arguments below. One tap = one run; duplicate taps ignored; never auto-retries. Creates at most one PAUSED ad on the existing ad set. Does not execute approval #19.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.OutlinedTextField(value = attachAdsetId, onValueChange = { attachAdsetId = it }, label = { Text("Ad set ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(value = attachCampaignId, onValueChange = { attachCampaignId = it }, label = { Text("Campaign ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(value = attachFormId, onValueChange = { attachFormId = it }, label = { Text("Instant Form ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(value = attachMessage, onValueChange = { attachMessage = it }, label = { Text("Primary text") }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(value = attachHeadline, onValueChange = { attachHeadline = it }, label = { Text("Headline") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(Modifier.height(8.dp))
+                val previewArgs = kotlinx.serialization.json.buildJsonObject {
+                    put("ad_account_id", state.boundAccountId ?: "")
+                    put("adset_id", attachAdsetId.trim())
+                    put("campaign_id", attachCampaignId.trim())
+                    put("lead_form_id", attachFormId.trim())
+                    put("creative_name", "AH corrected lead creative")
+                    put("message", attachMessage.trim())
+                    put("headline", attachHeadline.trim())
+                }
+                Text(
+                    "Argument preview (exact, sorted): " + com.androidharness.app.marketing.orchestration.DeterministicExecutor.serializeSorted(previewArgs),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { vm.attachLeadAd(previewArgs) },
+                    enabled = !state.attachRunning && state.busyMessage == null,
+                ) { Text(if (state.attachRunning) "Attaching…" else "Attach Lead Ad") }
+                state.attachResult?.let { result ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(result, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        item {
+            SectionCard("Launch campaign — one command") {
+                Text(
+                    "Builds campaign → ad set → creatives → lead form → ads via the orchestrator, then validates and (per mode) requests/publishes. DRAFT writes nothing. Objects start PAUSED; publish needs approval (or AUTONOMOUS within caps).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = objective, onValueChange = { objective = it },
+                    label = { Text("Objective (e.g. 30-day MBA admissions lead generation)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = campaignName, onValueChange = { campaignName = it },
+                    label = { Text("Campaign name") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = budgetMinor, onValueChange = { budgetMinor = it },
+                    label = { Text("Daily budget (minor units, e.g. 50000 = 500.00)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = primaryText, onValueChange = { primaryText = it },
+                    label = { Text("Primary text (verified facts only)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = headline, onValueChange = { headline = it },
+                    label = { Text("Headline") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = privacyUrl, onValueChange = { privacyUrl = it },
+                    label = { Text("Privacy policy URL (https://…)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("Execution mode: ${mode.name}", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    com.androidharness.app.marketing.orchestration.ExecutionMode.entries.forEach { m ->
+                        OutlinedButton(onClick = { mode = m }, enabled = mode != m) { Text(m.name) }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        vm.launchCampaign(
+                            com.androidharness.app.marketing.orchestration.CampaignPlanning.PlanRequest(
+                                objectiveText = objective,
+                                campaignName = campaignName,
+                                dailyBudgetMinor = budgetMinor.toLongOrNull() ?: 0L,
+                                primaryText = primaryText,
+                                headline = headline,
+                                privacyPolicyUrl = privacyUrl,
+                                mode = mode,
+                                publish = mode == com.androidharness.app.marketing.orchestration.ExecutionMode.AUTONOMOUS,
+                            )
+                        )
+                    },
+                    enabled = state.busyMessage == null,
+                ) { Text("Run launch [${mode.name}]") }
+                state.busyMessage?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, style = MaterialTheme.typography.bodySmall)
+                }
+                state.launchResult?.let { result ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(result, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        if (state.campaigns.isEmpty()) {
+            item {
+                EmptyState("No campaigns yet", "Synced campaigns will appear below. Demo samples live under Settings → Load demo data.")
+            }
+        }
         items(state.campaigns, key = { it.id }) { c ->
             val t = state.totals[c.id]
             SectionCard("${c.name}${if (c.isDemo) "  · DEMO" else ""}") {

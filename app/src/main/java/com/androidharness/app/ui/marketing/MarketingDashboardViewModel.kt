@@ -15,11 +15,14 @@ import com.androidharness.app.marketing.database.MarketingRepository
 import com.androidharness.app.marketing.database.MarketingSyncQueueItem
 import com.androidharness.app.marketing.integrations.ConnectorDiagnostic
 import com.androidharness.app.marketing.integrations.ConnectorRegistry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class MarketingUiState(
     val loading: Boolean = true,
@@ -39,6 +42,15 @@ data class MarketingUiState(
     val diagnostics: List<ConnectorDiagnostic> = emptyList(),
     val agentLog: List<AgentRunStatus> = emptyList(),
     val busyMessage: String? = null,
+    /** Phase 10.1 launcher output (rendered orchestrator result); null until first run. */
+    val launchResult: String? = null,
+    /** Phase 10.3 deterministic attach outcome (persisted via reports); null until run. */
+    val attachResult: String? = null,
+    val attachRunning: Boolean = false,
+    /** Phase 10.3 Bug 3: persisted explicit selection shared by all marketing surfaces. */
+    val boundAccountId: String? = null,
+    val boundPageId: String? = null,
+    val boundPageAccountId: String? = null,
 )
 
 /**
@@ -62,6 +74,8 @@ class MarketingDashboardViewModel(
                 try {
                     _state.value = _state.value.copy(loading = true, error = null, includeDemo = includeDemo)
                     collectAll(includeDemo)
+                } catch (e: CancellationException) {
+                    throw e // structured concurrency: superseded loads must not surface as errors
                 } catch (e: Exception) {
                     _state.value = _state.value.copy(loading = false, error = e.message ?: "Failed to load marketing data")
                 }
@@ -70,39 +84,32 @@ class MarketingDashboardViewModel(
         refreshConnectors()
     }
 
+    /**
+     * One-shot snapshot with a hard timeout (Phase 10.3 Bug 2 fix).
+     * Room flows are infinite: the previous `collect {}` never returned, so
+     * `loading` stayed true forever and the dashboard never rendered.
+     * `first()` takes the current snapshot; `withTimeoutOrNull` guarantees
+     * loading terminates (empty state) even if a query stalls.
+     */
+    private suspend fun <T> snapshot(flow: kotlinx.coroutines.flow.Flow<T>, fallback: T): T =
+        withTimeoutOrNull(SNAPSHOT_TIMEOUT_MS) { flow.first() } ?: fallback
+
     private suspend fun collectAll(includeDemo: Boolean) {
-        // Single snapshot load (Room flows emit initial values immediately);
-        // refreshes happen via refresh() after any mutation.
-        val campaigns = repo.campaigns(includeDemo).let { f ->
-            var l = emptyList<MarketingCampaign>()
-            f.collect { l = it }; l
-        }
-        val leads = repo.leads(includeDemo, 1000).let { f ->
-            var l = emptyList<MarketingLead>()
-            f.collect { l = it }; l
-        }
-        val recs = repo.recommendations(includeDemo).let { f ->
-            var l = emptyList<MarketingRecommendation>()
-            f.collect { l = it }; l
-        }
-        val reports = repo.reports(includeDemo).let { f ->
-            var l = emptyList<MarketingReport>()
-            f.collect { l = it }; l
-        }
-        val approvals = repo.approvals().let { f ->
-            var l = emptyList<MarketingApproval>()
-            f.collect { l = it }; l
-        }
-        val sync = repo.syncQueue(100).let { f ->
-            var l = emptyList<MarketingSyncQueueItem>()
-            f.collect { l = it }; l
-        }
+        val campaigns: List<MarketingCampaign> = snapshot(repo.campaigns(includeDemo), emptyList())
+        val leads: List<MarketingLead> = snapshot(repo.leads(includeDemo, 1000), emptyList())
+        val recs: List<MarketingRecommendation> = snapshot(repo.recommendations(includeDemo), emptyList())
+        val reports: List<MarketingReport> = snapshot(repo.reports(includeDemo), emptyList())
+        val approvals: List<MarketingApproval> = snapshot(repo.approvals(), emptyList())
+        val sync: List<MarketingSyncQueueItem> = snapshot(repo.syncQueue(100), emptyList())
         val totals = campaigns.associate { it.id to repo.totals(it.id, includeDemo) }
         val spend = totals.values.sumOf { it.spend }
         val conv = totals.values.sumOf { it.conversions }
         _state.value = _state.value.copy(
             loading = false,
             error = null,
+            boundAccountId = connectors.meta.storedAccountId().takeIf { it.isNotBlank() },
+            boundPageId = connectors.meta.storedPageId().takeIf { it.isNotBlank() },
+            boundPageAccountId = connectors.meta.storedPageBoundAccount(),
             campaigns = campaigns,
             totals = totals,
             leads = leads,
@@ -123,6 +130,8 @@ class MarketingDashboardViewModel(
             _state.value = _state.value.copy(loading = true, error = null)
             try {
                 collectAll(_state.value.includeDemo)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = _state.value.copy(loading = false, error = e.message ?: "Refresh failed")
             }
@@ -145,6 +154,8 @@ class MarketingDashboardViewModel(
             _state.value = _state.value.copy(busyMessage = msg)
             try {
                 block()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = _state.value.copy(error = e.message)
             } finally {
@@ -152,6 +163,10 @@ class MarketingDashboardViewModel(
                 _state.value = _state.value.copy(busyMessage = null)
             }
         }
+    }
+
+    companion object {
+        const val SNAPSHOT_TIMEOUT_MS = 8_000L
     }
 
     // ---- demo data ----
@@ -164,11 +179,8 @@ class MarketingDashboardViewModel(
         // limited to campaign deletion + explicit demo cleanup is handled by SQL in DAO-less path:
         // simplest safe approach — delete demo campaigns (cascade metrics) and mark nothing else.
         // Leads/reports with isDemo are removed through dedicated DAO calls in repository extension below.
-        repo.campaigns(true).let { f ->
-            var list = emptyList<MarketingCampaign>()
-            f.collect { list = it }
-            for (c in list.filter { it.isDemo }) repo.deleteCampaign(c.id)
-        }
+        val list: List<MarketingCampaign> = snapshot(repo.campaigns(true), emptyList())
+        for (c in list.filter { it.isDemo }) repo.deleteCampaign(c.id)
     }
 
     // ---- leads ----
@@ -216,6 +228,50 @@ class MarketingDashboardViewModel(
 
     fun generateReport(kind: String) = busy("Reporter generating…") {
         engine.runMarketingReporter(_state.value.includeDemo, kind)
+    }
+
+    /**
+     * Phase 10.1 one-command launcher. Delegates entirely to
+     * [com.androidharness.app.marketing.orchestration.CampaignOrchestrator]
+     * (same path as the marketing_campaign_launch NL tool) — no duplicated
+     * campaign-creation logic here. Result text is stored for display
+     * (mode, stages, errors, created IDs, approval/publish, read-back).
+     */
+    fun launchCampaign(req: com.androidharness.app.marketing.orchestration.CampaignPlanning.PlanRequest) =
+        busy("Campaign launch [${req.mode.name}] running…") {
+            val result = com.androidharness.app.marketing.orchestration.CampaignOrchestrator(repo, connectors)
+                .launch(null, req)
+            _state.value = _state.value.copy(launchResult = result.render())
+        }
+
+    /**
+     * Phase 10.3 native "Attach Lead Ad": invokes the registered
+     * marketing_attach_lead_ad tool DIRECTLY (no LLM hop). One explicit user
+     * action = exactly one executor run; duplicate taps while running are
+     * ignored; outcome persisted as a report. Never auto-retries.
+     */
+    fun attachLeadAd(args: kotlinx.serialization.json.JsonObject) {
+        if (_state.value.attachRunning) return // duplicate-tap suppression (UI layer)
+        val tool = com.androidharness.app.marketing.tools.marketingTools(repo, connectors)
+            .firstOrNull { it.name == "marketing_attach_lead_ad" } ?: run {
+            _state.value = _state.value.copy(attachResult = "FAILED: marketing_attach_lead_ad not registered")
+            return
+        }
+        _state.value = _state.value.copy(attachRunning = true, attachResult = "RUNNING correlation=${com.androidharness.app.marketing.orchestration.DeterministicExecutor.newExecutionId()} args=${com.androidharness.app.marketing.orchestration.DeterministicExecutor.serializeSorted(args)}")
+        viewModelScope.launch {
+            val record = com.androidharness.app.marketing.orchestration.DeterministicExecutor.executeOnce(
+                tool = tool, args = args, caller = "native-campaigns-tab",
+            )
+            runCatching {
+                repo.addReport(
+                    "campaign",
+                    "Attach Lead Ad ${record.outcome} [${record.executionId}]",
+                    record.resultText,
+                    includeDemo = false, isDemo = false,
+                )
+            }
+            _state.value = _state.value.copy(attachRunning = false, attachResult = record.resultText)
+        }
     }
 
     // ---- approvals ----
