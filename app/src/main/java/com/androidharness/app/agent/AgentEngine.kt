@@ -740,6 +740,20 @@ class AgentEngine(
             )
         }
 
+        // Also check for exact fingerprint match before executing
+        val fingerprint = generateFailureFingerprint(call)
+        val fingerprintMatch = runCatching {
+            marketingRepo?.getFailurePatternByFingerprint(fingerprint)
+        }.getOrNull()
+        if (fingerprintMatch != null && !fingerprintMatch.resolved) {
+            return ToolResult(
+                false,
+                "Blocked: exact fingerprint match for ${call.name} (fingerprint: ${fingerprintMatch.fingerprint}). " +
+                "Previous error: ${fingerprintMatch.lastErrorCode ?: "unknown"}. " +
+                "Change the inputs or inspect current state before retrying.",
+            )
+        }
+
         val cached = if (registry.get(call.name)?.isReadOnly == false) ledger?.result(call) else null
         val startedAt = System.currentTimeMillis()
         val result = cached ?: performWithPermission(
@@ -750,18 +764,18 @@ class AgentEngine(
         
         // Record the tool call for durable diagnostics (Phase 10.2)
         try {
-            marketingRepo?.insertToolCallRecord(
-                com.androidharness.app.marketing.database.ToolCallRecord(
-                    toolName = call.name,
-                    externalId = null,
-                    argumentsJson = call.argumentsJson,
-                    resultJson = result.output,
-                    success = result.ok,
-                    errorMessage = if (result.ok) null else result.output,
-                    durationMs = finishedAt - startedAt,
-                    timestamp = finishedAt,
-                )
+            val record = com.androidharness.app.marketing.database.ToolCallRecord(
+                executionId = call.id,
+                toolName = call.name,
+                externalId = null,
+                argumentsJson = call.argumentsJson,
+                resultJson = result.output,
+                success = result.ok,
+                errorMessage = if (result.ok) null else result.output,
+                durationMs = finishedAt - startedAt,
+                timestamp = finishedAt,
             )
+            runCatching { marketingRepo?.insertToolCallRecord(record) }
         } catch (e: Exception) {
             // Best-effort diagnostics; never block execution
         }

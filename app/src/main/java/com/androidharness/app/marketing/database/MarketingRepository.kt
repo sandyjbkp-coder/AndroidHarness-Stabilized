@@ -270,6 +270,9 @@ class MarketingRepository(private val dao: MarketingDao) {
     suspend fun getFailurePatternByErrorCode(errorCode: String, toolName: String): FailurePattern? =
         dao.getFailurePatternByErrorCode(errorCode, toolName)
 
+    suspend fun getFailurePatternByFingerprint(fingerprint: String): FailurePattern? =
+        dao.getFailurePatternByFingerprint(fingerprint)
+
     suspend fun insertToolCallRecord(record: ToolCallRecord): Long = dao.insertToolCallRecord(record)
     suspend fun insertToolExecutionStat(stat: ToolExecutionStat): Long = dao.insertToolExecutionStat(stat)
 }

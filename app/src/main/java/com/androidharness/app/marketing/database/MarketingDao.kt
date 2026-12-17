@@ -234,4 +234,7 @@ interface MarketingDao {
 
     @Query("SELECT * FROM failure_patterns WHERE lastErrorCode = :errorCode AND toolName = :toolName ORDER BY lastSeen DESC LIMIT 1")
     suspend fun getFailurePatternByErrorCode(errorCode: String, toolName: String): FailurePattern?
+
+    @Query("SELECT * FROM failure_patterns WHERE fingerprint = :fingerprint ORDER BY lastSeen DESC LIMIT 1")
+    suspend fun getFailurePatternByFingerprint(fingerprint: String): FailurePattern?
 }
