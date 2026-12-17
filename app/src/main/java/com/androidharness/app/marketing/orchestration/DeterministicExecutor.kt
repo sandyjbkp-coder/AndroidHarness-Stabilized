@@ -129,6 +129,7 @@ object DeterministicExecutor {
         timeoutMs: Long = 60_000L,
         executionId: String = newExecutionId(),
         caller: String = "native-launcher",
+        repo: com.androidharness.app.marketing.database.MarketingRepository? = null,
     ): ExecutionRecord {
         val started = System.currentTimeMillis()
         val serialized = serializeSorted(args)
