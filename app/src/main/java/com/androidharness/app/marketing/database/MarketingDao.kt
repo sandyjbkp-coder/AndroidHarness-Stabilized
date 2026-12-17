@@ -229,9 +229,9 @@ interface MarketingDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFailurePattern(pattern: FailurePattern): Long
 
-    @Query("UPDATE failure_patterns SET occurrenceCount = :count, lastSeen = :lastSeen WHERE rowId = :rowId")
+    @Query("UPDATE failure_patterns SET count = :count, lastSeen = :lastSeen WHERE rowId = :rowId")
     suspend fun updateFailurePattern(rowId: Long, count: Int, lastSeen: Long): Int
 
-    @Query("SELECT * FROM failure_patterns WHERE errorCode = :errorCode AND toolName = :toolName ORDER BY lastSeen DESC LIMIT 1")
+    @Query("SELECT * FROM failure_patterns WHERE lastErrorCode = :errorCode AND toolName = :toolName ORDER BY lastSeen DESC LIMIT 1")
     suspend fun getFailurePatternByErrorCode(errorCode: String, toolName: String): FailurePattern?
 }
