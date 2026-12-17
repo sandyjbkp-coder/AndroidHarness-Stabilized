@@ -253,7 +253,7 @@ data class ToolCallRecord(
     indices = [
         Index("toolName"),
         Index("fingerprint", unique = true),
-        Index("errorCode"),
+        Index("lastErrorCode"),
         Index("resolved"),
     ],
 )
