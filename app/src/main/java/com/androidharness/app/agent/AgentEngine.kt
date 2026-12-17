@@ -734,8 +734,8 @@ class AgentEngine(
         if (preFlight != null && preFailurePatternBlocks(call, preFlight)) {
             return ToolResult(
                 false,
-                "Blocked: previous failure pattern for ${call.name} (${preFlight.errorType}, ${preFlight.lastErrorCode ?: ""}). " +
-                "Previous reason: ${preFlight.errorMessage ?: "unknown"}. " +
+                "Blocked: previous failure pattern for ${call.name} (lastErrorCode=${preFlight.lastErrorCode ?: "unknown"}). " +
+                "Previous fingerprint: ${preFlight.fingerprint}. " +
                 "Change the inputs or inspect current state before retrying.",
             )
         }
@@ -760,8 +760,6 @@ class AgentEngine(
                     errorMessage = if (result.ok) null else result.output,
                     durationMs = finishedAt - startedAt,
                     timestamp = finishedAt,
-                    correlationId = call.id,
-                    retryCount = 0,
                 )
             )
         } catch (e: Exception) {
