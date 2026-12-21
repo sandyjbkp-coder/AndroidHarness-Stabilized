@@ -1112,7 +1112,7 @@ override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
     // ---- tool call records (Phase 10.2) ----
     override suspend fun insertToolCallRecord(record: com.androidharness.app.marketing.database.ToolCallRecord): Long = 0L
     override suspend fun getToolCallRecord(rowId: Long): com.androidharness.app.marketing.database.ToolCallRecord? = null
-    override suspend fun getRecentToolCallRecords(limit: Int = 100): List<com.androidharness.app.marketing.database.ToolCallRecord> = emptyList()
+    override suspend fun getRecentToolCallRecords(limit: Int): List<com.androidharness.app.marketing.database.ToolCallRecord> = emptyList()
 
     // ---- diagnostics (Phase 10.2) ----
     override suspend fun insertMarketingDiagnostics(d: com.androidharness.app.marketing.database.MarketingDiagnosticsEntity): Long = 0L
@@ -1120,5 +1120,5 @@ override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
     // ---- tool execution stats (Phase 10.2) ----
     override suspend fun insertToolExecutionStat(stat: com.androidharness.app.marketing.database.ToolExecutionStat): Long = 0L
     override suspend fun getToolExecutionStat(toolName: String, date: String): com.androidharness.app.marketing.database.ToolExecutionStat? = null
-    override suspend fun getToolExecutionStats(toolName: String, limit: Int = 30): List<com.androidharness.app.marketing.database.ToolExecutionStat> = emptyList()
+    override suspend fun getToolExecutionStats(toolName: String, limit: Int): List<com.androidharness.app.marketing.database.ToolExecutionStat> = emptyList()
 }
