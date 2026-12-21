@@ -18,6 +18,7 @@ import com.androidharness.app.data.SessionRepository
 import com.androidharness.app.data.SettingsRepository
 import com.androidharness.app.data.db.AppDatabase
 import com.androidharness.app.llm.ProviderFactory
+import com.androidharness.app.tools.GitCloneTool
 import com.androidharness.app.tools.ToolRegistry
 import com.androidharness.app.workspace.WorkspaceManager
 import kotlinx.coroutines.Dispatchers
@@ -27,16 +28,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.atomic.AtomicBoolean
-import java.io.File
-import java.io.FileOutputStream
-import java.io.InputStream
 import java.util.concurrent.atomic.AtomicReference
 
 class HarnessApp : Application() {
-    companion object {
-        private const val TAG = "HarnessApp"
-    }
-
     lateinit var container: AppContainer
         private set
 
@@ -46,91 +40,7 @@ class HarnessApp : Application() {
         // Paused LazyColumn prefetch crashes in LayoutNode.onChildRemoved when chat items change.
         ComposeFoundationFlags.isPausableCompositionInPrefetchEnabled = false
         WebView.enableSlowWholeDocumentDraw()
-
-        // Deploy the bundled Python Agent bridge and modules to the app's
-        // private files dir so the bridge subprocess can read them.
-        deployPythonAgentAssets()
-
         container = AppContainer(this)
-    }
-
-    /** Copies the bundled python-agent assets (bridge.py + agent package)
-     *  into the app-private files directory so the Python subprocess can run them.
-     *
-     * AssetManager semantics: `list(path)` returns an empty array both for a
-     * regular file and for a missing path, and `open(path)` on a *directory*
-     * throws FileNotFoundException. Entries must therefore be classified by
-     * listing them: a non-empty listing means directory (recurse), otherwise
-     * the entry is treated as a file and only then opened. The previous
-     * `.endsWith(".py")` heuristic opened the `agent/` directory as a file
-     * and crashed Application.onCreate on every launch.
-     *
-     * Deployment failures are logged and swallowed: a missing Python bridge
-     * degrades python-agent features, it must never block app startup.
-     */
-    private fun deployPythonAgentAssets() {
-        try {
-            val destRoot = File(filesDir, "agent").canonicalFile
-            destRoot.mkdirs()
-            copyAssetTree("python-agent", destRoot, destRoot)
-            File(destRoot, "bridge.py").apply {
-                if (exists()) setExecutable(true, false)
-            }
-        } catch (e: Exception) {
-            android.util.Log.e(TAG, "deployPythonAgentAssets failed; python-agent unavailable", e)
-        }
-    }
-
-    /** Recursively copies [assetPath] into [destDir].
-     *
-     *  - Directory (non-empty `list()`): create the destination directory and
-     *    recurse into every child. Empty directories (empty listing that
-     *    still resolves as a directory) are mirrored as empty directories.
-     *  - File: copy bytes, overwriting any previous deployment of that file.
-     *
-     * Destination paths are canonicalized and required to stay inside
-     * [allowedRoot] (the app-private agent directory passed from
-     * [deployPythonAgentAssets]), so a hostile asset name (`../`, absolute)
-     * can never write outside it. Entry names are additionally rejected when
-     * they contain path separators, which AssetManager listings never do.
-     */
-    private fun copyAssetTree(assetPath: String, destDir: File, allowedRoot: File) {
-        val entries = runCatching { assets.list(assetPath) }.getOrNull().orEmpty()
-        if (entries.isNotEmpty()) {
-            destDir.mkdirs()
-            for (entry in entries) {
-                if (entry.isBlank() || entry == "." || entry == ".." || entry.contains('/') || entry.contains('\\')) {
-                    android.util.Log.w(TAG, "Skipping unsafe asset entry '$entry' in $assetPath")
-                    continue
-                }
-                copyAssetTree("$assetPath/$entry", File(destDir, entry), allowedRoot)
-            }
-            return
-        }
-        // Empty listing: either an empty directory or a regular file. Opening
-        // as a file fails for directories, which is how the two are told apart.
-        val canonicalDest = destDir.canonicalFile
-        val rootPath = allowedRoot.canonicalFile.path
-        if (canonicalDest.path != rootPath &&
-            !canonicalDest.path.startsWith(rootPath + File.separator)
-        ) {
-            android.util.Log.w(TAG, "Skipping asset escaping destination: $assetPath -> $canonicalDest")
-            return
-        }
-        val copied = runCatching {
-            assets.open(assetPath).use { input ->
-                destDir.parentFile?.mkdirs()
-                FileOutputStream(destDir).use { out -> input.copyTo(out) }
-            }
-            destDir.setReadable(true, false)
-            if (destDir.name.endsWith(".py")) destDir.setExecutable(true, false)
-            true
-        }
-        if (copied.isFailure) {
-            // Most likely an empty asset directory: mirror it, don't fail.
-            android.util.Log.d(TAG, "Asset $assetPath treated as directory (${copied.exceptionOrNull()}); creating empty dir")
-            destDir.mkdirs()
-        }
     }
 }
 
@@ -164,12 +74,6 @@ class AppContainer(val appContext: Context) {
         .fallbackToDestructiveMigration(true)
         .build()
     val sessions = SessionRepository(db)
-    /** Marketing Intelligence System repository (Phase 1, Room v15 tables). */
-    val marketing = com.androidharness.app.marketing.database.MarketingRepository(db.marketingDao())
-        .also {
-            // Bind the real LLM-backed marketing router (active provider from Settings).
-            com.androidharness.app.marketing.core.MarketingModule.bindRouter(settings, providers)
-        }
     val chatBackup = ChatBackupManager(db, appContext)
     val snippets = com.androidharness.app.data.SnippetRepository(db.dao())
 
@@ -241,7 +145,6 @@ class AppContainer(val appContext: Context) {
     val taskOrchestrator: TaskOrchestrator by lazy {
         TaskOrchestrator(appContext)
     }
-    val marketingConnectors = com.androidharness.app.marketing.integrations.ConnectorRegistry.default(appContext, keys, marketing)
     val registry = ToolRegistry.default(
         fetchClient, todoStore, backgroundProcesses, linuxEnv, root, shellRouter, skills, codeGraph,
         imageStore = images,
@@ -249,8 +152,12 @@ class AppContainer(val appContext: Context) {
         searchApi = { searchApiConfig },
         appContext = appContext,
         taskOrchestrator = taskOrchestrator,
-        marketingRepo = marketing,
-        marketingConnectors = marketingConnectors,
+        gitClone = com.androidharness.app.tools.GitCloneTool(
+            linuxEnv = linuxEnv,
+            router = shellRouter,
+            dao = db.dao(),
+            appContext = appContext,
+        ),
     )
     val mcp = com.androidharness.app.tools.mcp.McpManager(appContext, linuxEnv, keys, codeGraph)
     val engine = AgentEngine(

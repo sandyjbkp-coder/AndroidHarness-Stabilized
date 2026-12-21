@@ -608,10 +608,141 @@ private fun isIndexLocked(output: String): Boolean {
     return lower.contains("index.lock") || lower.contains("another git process seems to be running")
 }
 
-private fun isIdentityUnknown(output: String): Boolean {
-    val lower = output.lowercase()
-    return lower.contains("author identity unknown") ||
-        lower.contains("tell me who you are") ||
-        lower.contains("empty ident name") ||
-        lower.contains("please tell me who you are")
+/**
+ * Extracts the repo name from a GitHub URL for display purposes.
+ * Handles various GitHub URL formats:
+ *   https://github.com/user/repo.git
+ *   https://github.com/user/repo
+ *   git@github.com:user/repo.git
+ */
+fun extractRepoName(url: String): String {
+    var clean = url
+    if (clean.startsWith("git@")) {
+        clean = clean.replaceFirst("git@", "")
+    } else {
+        clean = clean.replaceFirst("https://", "")
+    }
+    if (clean.endsWith(".git")) {
+        clean = clean.removeSuffix(".git")
+    }
+    return clean.split("/").last()
+}
+
+/**
+ * Clones a GitHub repository into a workspace directory.
+ * Checks/installs git if missing, runs `git clone`, then registers the repo
+ * as a managed workspace so file/tools/git commands work on it.
+ */
+class GitCloneTool(
+    private val linuxEnv: com.androidharness.app.data.env.LinuxEnvironmentManager,
+    private val router: com.androidharness.app.data.env.ShellTierRouter,
+    private val dao: com.androidharness.app.data.db.HarnessDao?,
+    private val appContext: android.content.Context?,
+) : Tool {
+    override val name = "git_clone"
+    override val description =
+        "Clone a GitHub repository into the AndroidHarness workspace. " +
+        "Pass the full GitHub repository URL (e.g. https://github.com/user/repo.git). " +
+        "This will install git if needed, clone the repo, and register it as a workspace " +
+        "so you can run file tools, shell commands, and git operations on it."
+    override val parametersSchema = Schema.obj(
+        mapOf(
+            "repoUrl" to Schema.string(
+                "Full GitHub repository URL to clone. " +
+                "Example: https://github.com/sandyjbkp-coder/AndroidHarness-CI.git",
+            ),
+        ),
+        required = listOf("repoUrl"),
+    )
+    override val isReadOnly = false
+
+    override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult =
+        withContext(Dispatchers.IO) {
+            val repoUrl = args["repoUrl"]?.jsonPrimitive?.content
+                ?: throw ToolFailure("Missing required argument: repoUrl")
+
+            // 1. Check if git is installed
+            val gitCheck = runGitCmd("which git || echo NOT_FOUND")
+            if (gitCheck.output.contains("NOT_FOUND") || gitCheck.output.trim().isEmpty()) {
+                // Install git via pkg_install path
+                try {
+                    linuxEnv.install(listOf("git"))
+                } catch (e: Exception) {
+                    return@withContext ToolResult(
+                        ok = false,
+                        output = "Git is not installed and could not be auto-installed: ${e.message}",
+                        tool = "git_clone",
+                    )
+                }
+            }
+
+            // 2. Determine target directory
+            val cleanName = extractRepoName(repoUrl)
+            val workspaceRoot = File(ctx.workspace.shellRoot?.absolutePath ?: appContext?.getExternalFilesDir(null)?.absolutePath ?: "/storage/emulated/0/Download")
+            val cloneTarget = File(workspaceRoot, "workspace").apply { mkdirs() }
+            val targetDir = File(cloneTarget, cleanName)
+
+            // 3. Run git clone
+            val cloneCmd = "git clone $repoUrl ${targetDir.absolutePath}"
+            val cloneRes = router.run(cloneCmd, cloneTarget, 120_000, 200_000)
+
+            if (cloneRes.exitCode != 0) {
+                return@withContext ToolResult(
+                    ok = false,
+                    output = "Git clone failed.\nCommand: $cloneCmd\nError: ${cloneRes.rawStderr ?: cloneRes.rawOutput ?: "unknown error"}",
+                    tool = "git_clone",
+                )
+            }
+
+            // 4. Verify directory exists
+            if (!targetDir.exists()) {
+                return@withContext ToolResult(
+                    ok = false,
+                    output = "Git clone completed but directory not found: $targetDir",
+                    tool = "git_clone",
+                )
+            }
+
+            // 5. Register as workspace project if DAO is available
+            if (dao != null) {
+                try {
+                    val existing = dao.findProjectByUri("file://${targetDir.absolutePath}")
+                    if (existing == null) {
+                        val now = System.currentTimeMillis()
+                        val projectEntity = com.androidharness.app.data.db.ProjectEntity(
+                            id = java.util.UUID.randomUUID().toString(),
+                            name = cleanName,
+                            kind = "GIT_CLONE",
+                            uri = "file://${targetDir.absolutePath}",
+                            lastUsedAt = now,
+                        )
+                        dao.insertProject(projectEntity)
+                    }
+                } catch (e: Exception) {
+                    ctx.logger.warning("Could not register cloned repo as workspace project: ${e.message}")
+                    // Non-fatal; clone succeeded even if registration failed
+                }
+            }
+
+            return@withContext ToolResult(
+                ok = true,
+                output = "Successfully cloned '${cleanName}' from GitHub.\n" +
+                    "URL: $repoUrl\n" +
+                    "Path: ${targetDir.absolutePath}\n" +
+                    "\nYou can now use file tools, shell commands, and git operations on this repository.",
+                tool = "git_clone",
+            )
+        }
+
+    /** Runs a shell command via the router and returns exitCode + output. */
+    private fun runGitCmd(cmd: String): com.androidharness.app.tools.ShellToolResult {
+        val res = router.run(cmd, File("/tmp"), 30_000, 10_000)
+        return ShellToolResult(res.exitCode, res.rawOutput.orEmpty(), res.rawStderr.orEmpty())
+    }
+
+    private data class ShellToolResult(
+        val exitCode: Int,
+        val rawOutput: String,
+        val rawStderr: String,
+    )
 }

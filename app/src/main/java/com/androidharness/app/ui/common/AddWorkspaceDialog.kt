@@ -8,6 +8,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,6 +57,8 @@ fun AddWorkspaceDialog(
     val appProject = projects.value.firstOrNull { it.kind == "APP" }
     var error by remember { mutableStateOf<String?>(null) }
     var showFolderBrowser by remember { mutableStateOf(false) }
+    var gitRepoUrl by remember { mutableStateOf<String?>(null) }
+    var gitRepoUrl by remember { mutableStateOf<String?>(null) }
 
     fun addBrowsedFolder(path: String) {
         val trimmed = path.trim()
@@ -135,6 +138,53 @@ fun AddWorkspaceDialog(
                 OutlinedButton(onClick = onPickSaf, modifier = Modifier.fillMaxWidth()) {
                     Text("Open system picker")
                 }
+
+                HorizontalDivider()
+
+                Text("Clone from GitHub", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Paste a GitHub repository URL to clone it directly into the workspace.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = gitRepoUrl,
+                    onValueChange = { gitRepoUrl = it },
+                    label = { Text("GitHub repo URL") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = {
+                        val cleanUrl = gitRepoUrl?.trim() ?: ""
+                        if (cleanUrl.isBlank()) {
+                            error = "Please enter a GitHub repository URL"
+                        } else if (!cleanUrl.contains("github.com") && !cleanUrl.startsWith("git@")) {
+                            error = "Only GitHub URLs are supported (https://github.com/user/repo.git or git@github.com:user/repo.git)"
+                        } else {
+                            // Use the git_clone tool from the tool registry
+                            val toolRegistry = container.toolRegistry
+                            val cloneTool = toolRegistry.get("git_clone")
+                            if (cloneTool == null) {
+                                error = "Git clone tool not configured"
+                            } else {
+                                val args = buildJsonObject {
+                                    put("repoUrl", cleanUrl)
+                                }
+                                cloneTool.execute(args, ctx) { result ->
+                                    when {
+                                        result.ok -> {
+                                            onDismiss()
+                                        }
+                                        else -> {
+                                            error = "Git clone failed: ${result.error ?: result.output}"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Clone from GitHub") }
 
                 error?.let { msg ->
                     Text(
