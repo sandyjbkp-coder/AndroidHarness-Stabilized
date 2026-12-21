@@ -33,10 +33,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlin.text.Regex
-import com.androidharness.app.marketing.database.FailurePattern
-import com.androidharness.app.marketing.database.MarketingDiagnosticsEntity
-import com.androidharness.app.marketing.database.ToolCallRecord
 
 enum class PermissionMode(val label: String) {
     CONFIRM_ALL("Confirm everything"),
@@ -841,14 +837,12 @@ class AgentEngine(
      * Checks if a pre-flight failure pattern should block the current call.
      * Uses SHA-256 fingerprint of (toolName + normalized args + accountId + pageId).
      */
-    private fun preFailurePatternBlocks(
+    private suspend fun preFailurePatternBlocks(
         call: ToolCallData,
         prior: com.androidharness.app.marketing.database.FailurePattern
     ): Boolean {
         // Phase 10.2 Fix 5: Verify against stored failure pattern using fingerprint
-        val pattern = runCatching {
-            marketingRepo?.getFailurePatternByErrorCode(prior.lastErrorCode ?: "", call.name)
-        }.getOrNull()
+        val pattern = marketingRepo?.getFailurePatternByErrorCode(prior.lastErrorCode ?: "", call.name)
 
         if (pattern == null) return false
 
