@@ -1100,4 +1100,25 @@ override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
     override suspend fun deleteKbDoc(rowId: Long) {}
     override suspend fun kbCount() = 0
     override suspend fun allKbDocs() = emptyList<com.androidharness.app.marketing.database.MarketingKbDoc>()
+
+    // ---- failure patterns (Phase 10.2) ----
+    override suspend fun countResolvedFailures(toolName: String): Int = 0
+    override suspend fun getUnresolvedFailurePatterns(toolName: String): List<com.androidharness.app.marketing.database.FailurePattern> = emptyList()
+    override suspend fun insertFailurePattern(pattern: com.androidharness.app.marketing.database.FailurePattern): Long = 0L
+    override suspend fun updateFailurePattern(rowId: Long, count: Int, lastSeen: Long): Int = 0
+    override suspend fun getFailurePatternByErrorCode(errorCode: String, toolName: String): com.androidharness.app.marketing.database.FailurePattern? = null
+    override suspend fun getFailurePatternByFingerprint(fingerprint: String): com.androidharness.app.marketing.database.FailurePattern? = null
+
+    // ---- tool call records (Phase 10.2) ----
+    override suspend fun insertToolCallRecord(record: com.androidharness.app.marketing.database.ToolCallRecord): Long = 0L
+    override suspend fun getToolCallRecord(rowId: Long): com.androidharness.app.marketing.database.ToolCallRecord? = null
+    override suspend fun getRecentToolCallRecords(limit: Int = 100): List<com.androidharness.app.marketing.database.ToolCallRecord> = emptyList()
+
+    // ---- diagnostics (Phase 10.2) ----
+    override suspend fun insertMarketingDiagnostics(d: com.androidharness.app.marketing.database.MarketingDiagnosticsEntity): Long = 0L
+
+    // ---- tool execution stats (Phase 10.2) ----
+    override suspend fun insertToolExecutionStat(stat: com.androidharness.app.marketing.database.ToolExecutionStat): Long = 0L
+    override suspend fun getToolExecutionStat(toolName: String, date: String): com.androidharness.app.marketing.database.ToolExecutionStat? = null
+    override suspend fun getToolExecutionStats(toolName: String, limit: Int = 30): List<com.androidharness.app.marketing.database.ToolExecutionStat> = emptyList()
 }
