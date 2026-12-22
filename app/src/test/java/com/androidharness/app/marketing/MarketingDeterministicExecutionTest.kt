@@ -191,10 +191,13 @@ class MarketingDeterministicExecutionTest {
 
             val rows = MarketingFormPerformanceTool.aggregate(repo, includeDemo = false)
             val byForm = rows.associateBy { it.formId }
-            assertEquals(2, byForm.getValue("111").count)          // dup lead-1 counted once
-            assertEquals(1, byForm.getValue("222").count)
-            assertEquals(1, byForm.getValue("UNKNOWN").count)     // missing form id separated
-            assertEquals(1, byForm.getValue("111").attributed)    // only lead-2 carries campaignId
+            val row111 = byForm.getValue("111")          // dup lead-1 counted once
+            val row222 = byForm.getValue("222")
+            val rowUnknown = byForm.getValue("UNKNOWN")  // missing form id separated
+            assertEquals(2, row111.count)
+            assertEquals(1, row222.count)
+            assertEquals(1, rowUnknown.count)
+            assertEquals(1, row111.attributed)    // only lead-2 carries campaignId
             assertEquals(4, rows.sumOf { it.count })              // reconciles to distinct leads
             assertTrue(rows.all { it.syncStatus.isNotBlank() })
         }
