@@ -37,6 +37,7 @@ class MarketingDiagnosticsTest {
 
     @Test
     fun testDatabaseVersionIs20() {
+        // version is an abstract property on RoomDatabase; accessible on AppDatabase subclass
         assertEquals(20, database.version)
     }
 

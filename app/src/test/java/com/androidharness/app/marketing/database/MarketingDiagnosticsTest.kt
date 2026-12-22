@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.test.core.app.ApplicationProvider
+import com.androidharness.app.data.db.AppDatabase
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertNotNull
@@ -82,7 +83,7 @@ class MarketingDiagnosticsTest {
             durationMs = 42,
             timestamp = System.currentTimeMillis(),
         )
-        val rowId = repo.recordToolCall(record)
+        val rowId = repo.insertToolCallRecord(record)
         assertNotNull(rowId)
         assertTrue("rowId should be positive, was $rowId", rowId > 0)
     }
