@@ -4,10 +4,12 @@ import com.androidharness.app.data.env.LinuxEnvironmentManager
 import com.androidharness.app.data.env.ShellTierRouter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
 
 private fun String.shellQuote(): String = "'" + replace("'", "'\\''") + "'"
 
@@ -207,6 +209,12 @@ private suspend fun runGit(
     }
     return buildGitResult(res)
 }
+
+private fun isIdentityUnknown(output: String): Boolean =
+    output.contains("committer identity", ignoreCase = true) ||
+        output.contains("user.email", ignoreCase = true) ||
+        output.contains("user.name", ignoreCase = true) ||
+        output.contains("identity unknown", ignoreCase = true)
 
 internal fun buildGitResult(
     res: com.androidharness.app.data.env.ShellRunResult,
@@ -663,7 +671,7 @@ class GitCloneTool(
 
             // 1. Check if git is installed
             val gitCheck = runGitCmd("which git || echo NOT_FOUND")
-            if (gitCheck.output.contains("NOT_FOUND") || gitCheck.output.trim().isEmpty()) {
+            if (gitCheck.rawOutput.contains("NOT_FOUND") || gitCheck.rawOutput.trim().isEmpty()) {
                 // Install git via pkg_install path
                 try {
                     linuxEnv.install(listOf("git"))
@@ -671,7 +679,6 @@ class GitCloneTool(
                     return@withContext ToolResult(
                         ok = false,
                         output = "Git is not installed and could not be auto-installed: ${e.message}",
-                        tool = "git_clone",
                     )
                 }
             }
@@ -689,8 +696,7 @@ class GitCloneTool(
             if (cloneRes.exitCode != 0) {
                 return@withContext ToolResult(
                     ok = false,
-                    output = "Git clone failed.\nCommand: $cloneCmd\nError: ${cloneRes.rawStderr ?: cloneRes.rawOutput ?: "unknown error"}",
-                    tool = "git_clone",
+                    output = "Git clone failed.\nCommand: $cloneCmd\nError: ${cloneRes.rawOutput ?: "unknown error"}",
                 )
             }
 
@@ -699,14 +705,13 @@ class GitCloneTool(
                 return@withContext ToolResult(
                     ok = false,
                     output = "Git clone completed but directory not found: $targetDir",
-                    tool = "git_clone",
                 )
             }
 
             // 5. Register as workspace project if DAO is available
             if (dao != null) {
                 try {
-                    val existing = dao.findProjectByUri("file://${targetDir.absolutePath}")
+                    val existing = dao.projectsFlow().firstOrNull()?.firstOrNull { it.uri == "file://${targetDir.absolutePath}" }
                     if (existing == null) {
                         val now = System.currentTimeMillis()
                         val projectEntity = com.androidharness.app.data.db.ProjectEntity(
@@ -719,7 +724,6 @@ class GitCloneTool(
                         dao.insertProject(projectEntity)
                     }
                 } catch (e: Exception) {
-                    ctx.logger.warning("Could not register cloned repo as workspace project: ${e.message}")
                     // Non-fatal; clone succeeded even if registration failed
                 }
             }
@@ -730,12 +734,11 @@ class GitCloneTool(
                     "URL: $repoUrl\n" +
                     "Path: ${targetDir.absolutePath}\n" +
                     "\nYou can now use file tools, shell commands, and git operations on this repository.",
-                tool = "git_clone",
-            )
-        }
+                )
+            }
 
     /** Runs a shell command via the router and returns exitCode + output. */
-    private fun runGitCmd(cmd: String): com.androidharness.app.tools.ShellToolResult {
+    private suspend fun runGitCmd(cmd: String): ShellToolResult {
         val res = router.run(cmd, File("/tmp"), 30_000, 10_000)
         return ShellToolResult(res.exitCode, res.rawOutput.orEmpty(), res.rawStderr.orEmpty())
     }

@@ -112,6 +112,13 @@ class AppContainer(val appContext: Context) {
         appContext, linuxEnv, root, workspaceRoot = workspace.appPrivateRoot,
     )
 
+    val marketing = com.androidharness.app.marketing.database.MarketingRepository(
+        db.marketingDao()
+    )
+    val marketingConnectors = com.androidharness.app.marketing.integrations.ConnectorRegistry.default(
+        appContext, keys, marketing
+    )
+
     @Volatile
     private var projectSkillsDir: java.io.File? = null
     private val disabledSkills = AtomicReference<Set<String>>(emptySet())

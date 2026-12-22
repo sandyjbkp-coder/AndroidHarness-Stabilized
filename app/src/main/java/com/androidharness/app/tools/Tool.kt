@@ -77,6 +77,7 @@ class ToolRegistry(private val tools: List<Tool>) {
             taskOrchestrator: com.androidharness.app.agent.TaskOrchestrator? = null,
             marketingRepo: com.androidharness.app.marketing.database.MarketingRepository? = null,
             marketingConnectors: com.androidharness.app.marketing.integrations.ConnectorRegistry? = null,
+            gitClone: com.androidharness.app.tools.GitCloneTool? = null,
         ): ToolRegistry {
             val bridge = PythonAgentBridge.createDefault(appContext!!)
             // Optional feature: a failed bridge start (no su/python on this
@@ -177,6 +178,7 @@ class ToolRegistry(private val tools: List<Tool>) {
                     )
                 )
             }
+            gitClone?.let { baseTools.add(it) }
             return ToolRegistry(baseTools)
         }
     }

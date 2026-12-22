@@ -22,7 +22,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.androidharness.app.AppContainer
 import com.androidharness.app.data.env.PathClassifier
+import com.androidharness.app.tools.ToolContext
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  * The ways to attach a workspace, shared by Settings and the chat workspace
@@ -57,7 +60,6 @@ fun AddWorkspaceDialog(
     val appProject = projects.value.firstOrNull { it.kind == "APP" }
     var error by remember { mutableStateOf<String?>(null) }
     var showFolderBrowser by remember { mutableStateOf(false) }
-    var gitRepoUrl by remember { mutableStateOf<String?>(null) }
     var gitRepoUrl by remember { mutableStateOf<String?>(null) }
 
     fun addBrowsedFolder(path: String) {
@@ -148,7 +150,7 @@ fun AddWorkspaceDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
-                    value = gitRepoUrl,
+                    value = gitRepoUrl ?: "",
                     onValueChange = { gitRepoUrl = it },
                     label = { Text("GitHub repo URL") },
                     modifier = Modifier.fillMaxWidth(),
@@ -162,21 +164,22 @@ fun AddWorkspaceDialog(
                             error = "Only GitHub URLs are supported (https://github.com/user/repo.git or git@github.com:user/repo.git)"
                         } else {
                             // Use the git_clone tool from the tool registry
-                            val toolRegistry = container.toolRegistry
-                            val cloneTool = toolRegistry.get("git_clone")
+                            val cloneTool = container.registry.get("git_clone")
                             if (cloneTool == null) {
                                 error = "Git clone tool not configured"
                             } else {
                                 val args = buildJsonObject {
                                     put("repoUrl", cleanUrl)
                                 }
-                                cloneTool.execute(args, ctx) { result ->
+                                scope.launch {
+                                    val ws = container.workspace.currentOnce()
+                                    val result = cloneTool.execute(args, ToolContext(ws))
                                     when {
                                         result.ok -> {
                                             onDismiss()
                                         }
                                         else -> {
-                                            error = "Git clone failed: ${result.error ?: result.output}"
+                                            error = "Git clone failed: ${result.output}"
                                         }
                                     }
                                 }
