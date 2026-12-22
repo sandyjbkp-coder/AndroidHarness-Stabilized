@@ -138,7 +138,7 @@ class MarketingDashboardTest {
         vm.setLeadStatus(leadId, "qualified")
         val updated = repo.lead(leadId)
         assertNotNull(updated)
-        assertEquals("qualified", updated.status)
+        assertEquals("qualified", updated?.status)
     }
 
     @Test

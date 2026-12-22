@@ -13,18 +13,19 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MarketingDiagnosticsTest {
 
-    private lateinit var database: com.androidharness.app.data.db.Database
+    private lateinit var database: com.androidharness.app.data.db.AppDatabase
     private lateinit var repo: MarketingRepository
 
     @Before
     fun setUp() {
         database = Room.inMemoryDatabaseBuilder(
             ApplicationProvider.getApplicationContext<android.content.Context>(),
-            com.androidharness.app.data.db.Database::class.java
+            com.androidharness.app.data.db.AppDatabase::class.java
         ).build()
         repo = MarketingRepository(database.marketingDao())
     }
@@ -36,14 +37,12 @@ class MarketingDiagnosticsTest {
 
     @Test
     fun testDatabaseVersionIs20() {
-        assertEquals(20, database.userVersion)
+        assertEquals(20, database.version)
     }
 
     @Test
     fun testAllFiveEntitiesRegistered() {
-        // Verify all five new entities exist in the database schema
         val entityNames = database.marketingDao().recentDiagnostics(0)
-        // If we can query without error, the entities are registered
         assertTrue(true)
     }
 
