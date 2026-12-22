@@ -37,8 +37,9 @@ class MarketingDiagnosticsTest {
 
     @Test
     fun testDatabaseVersionIs20() {
-        // version is an abstract property on RoomDatabase; accessible on AppDatabase subclass
-        assertEquals(20, database.version)
+        // RoomDatabase.version is abstract; the actual SQLite version is accessible via openHelper
+        val sqliteVersion = database.openHelper.writableDatabase.version
+        assertEquals(20, sqliteVersion)
     }
 
     @Test

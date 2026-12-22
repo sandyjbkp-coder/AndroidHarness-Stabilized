@@ -8,6 +8,7 @@ import com.androidharness.app.marketing.core.CampaignInsight
 import com.androidharness.app.marketing.core.Lead
 import com.androidharness.app.marketing.database.MarketingApproval
 import com.androidharness.app.marketing.database.MarketingCampaign
+import com.androidharness.app.marketing.database.MarketingDiagnosticsEntity
 import com.androidharness.app.marketing.database.MarketingKbDoc
 import com.androidharness.app.marketing.database.MarketingLead
 import com.androidharness.app.marketing.database.MarketingMetric
@@ -15,6 +16,8 @@ import com.androidharness.app.marketing.database.MarketingRecommendation
 import com.androidharness.app.marketing.database.MarketingReport
 import com.androidharness.app.marketing.database.MarketingRepository
 import com.androidharness.app.marketing.database.MarketingSyncQueueItem
+import com.androidharness.app.marketing.database.ToolCallRecord
+import com.androidharness.app.marketing.database.ToolExecutionStat
 import com.androidharness.app.marketing.integrations.ConnectorNotConnectedException
 import com.androidharness.app.marketing.integrations.ConnectorState
 import com.androidharness.app.marketing.integrations.Colleges18CrmConnector
@@ -163,6 +166,19 @@ override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
     override suspend fun deleteKbDoc(rowId: Long) { kb.removeAll { it.rowId == rowId } }
     override suspend fun kbCount() = kb.size
     override suspend fun allKbDocs() = kb.toList()
+
+    override suspend fun insertToolCallRecord(record: ToolCallRecord): Long = 0L
+    override suspend fun getRecentToolCallRecords(limit: Int = 100) = emptyList<ToolCallRecord>()
+    override suspend fun insertMarketingDiagnostics(d: MarketingDiagnosticsEntity): Long = 0L
+    override suspend fun insertToolExecutionStat(stat: ToolExecutionStat): Long = 0L
+    override suspend fun getToolExecutionStat(toolName: String, date: String): ToolExecutionStat? = null
+    override suspend fun getToolExecutionStats(toolName: String, limit: Int = 30) = emptyList<ToolExecutionStat>()
+    override suspend fun countResolvedFailures(toolName: String): Int = 0
+    override suspend fun getUnresolvedFailurePatterns(toolName: String): List<FailurePattern> = emptyList()
+    override suspend fun insertFailurePattern(pattern: FailurePattern): Long = 0L
+    override suspend fun updateFailurePattern(rowId: Long, count: Int, lastSeen: Long): Int = 0
+    override suspend fun getFailurePatternByErrorCode(errorCode: String, toolName: String): FailurePattern? = null
+    override suspend fun getFailurePatternByFingerprint(fingerprint: String): FailurePattern? = null
 }
 
 class MarketingPhase1Test {
