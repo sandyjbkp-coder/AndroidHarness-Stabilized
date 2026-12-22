@@ -158,7 +158,7 @@ class MarketingDashboardTest {
         vm2.decideApproval(id, approve = true)
         val decided = repo.approval(id)
         assertNotNull(decided)
-        assertEquals("APPROVED", decided.status)
+        assertEquals("APPROVED", decided?.status)
     }
 
     @Test
@@ -219,11 +219,11 @@ class MarketingDashboardTest {
         // KB connector reports LOCAL_ONLY (uses repo); others NOT_CONNECTED (no credentials).
         val kb = diags.firstOrNull { it.connectorId == "kb" }
         assertNotNull(kb)
-        assertEquals(ConnectorState.LOCAL_ONLY, kb.state)
+        assertEquals(ConnectorState.LOCAL_ONLY, kb?.state)
 
         val meta = diags.firstOrNull { it.connectorId == "meta" }
         assertNotNull(meta)
-        assertEquals(ConnectorState.NOT_CONNECTED, meta.state)
+        assertEquals(ConnectorState.NOT_CONNECTED, meta?.state)
     }
 
     @Test

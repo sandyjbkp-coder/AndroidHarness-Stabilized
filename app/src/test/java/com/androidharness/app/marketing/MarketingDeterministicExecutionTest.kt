@@ -1,6 +1,6 @@
 package com.androidharness.app.marketing
 
-import com.androidharness.app.marketing.ai.MarketingAgentEngine
+import com.androidharness.app.marketing.agents.MarketingAgentEngine
 import com.androidharness.app.marketing.ai.UnconfiguredMarketingModelRouter
 import com.androidharness.app.marketing.database.MarketingCampaign
 import com.androidharness.app.marketing.database.MarketingDiagnosticsEntity
@@ -157,7 +157,7 @@ class MarketingDeterministicExecutionTest {
         )
         val (score, reasons) = e.scoreLead(lead)
         assertTrue("partial lead score=$score reasons=$reasons", score < 70)
-        assertTrue(reasons.none { it.contains("penal") || it.contains("negative") })
+        assertTrue("reasons should not contain penal/negative", reasons.none { r -> r.contains("penal") || r.contains("negative") })
     }
 
     @Test
