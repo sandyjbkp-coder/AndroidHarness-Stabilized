@@ -122,8 +122,9 @@ class MarketingDashboardTest {
         assertTrue(leads.isNotEmpty())
         assertTrue(leads.any { it.name == "Ada Lovelace" })
         // Lead quality scored deterministically by the dashboard path.
-        val scored = leads.first { it.name == "Ada Lovelace" }
-        assertTrue(scored.qualityScore >= 0)
+        val scored: com.androidharness.app.marketing.database.MarketingLead = leads.first { it.name == "Ada Lovelace" }
+        assertNotNull(scored.qualityScore)
+        assertTrue(scored.qualityScore!! >= 0)
     }
 
     @Test
@@ -132,7 +133,7 @@ class MarketingDashboardTest {
         val vm = MarketingDashboardViewModel(repo, connectorRegistryForTest(repo))
 
         vm.addLead("Bob", "8888888888", "bob@example.com", "Paris")
-        val leadId = vm.state.value.leads.first { it.name == "Bob" }.rowId!!
+        val leadId: Long = vm.state.value.leads.first { it.name == "Bob" }.rowId!!
 
         vm.setLeadStatus(leadId, "qualified")
         val updated = repo.lead(leadId)
@@ -146,17 +147,15 @@ class MarketingDashboardTest {
         val vm = MarketingDashboardViewModel(repo, connectorRegistryForTest(repo))
 
         val id = repo.requestApproval(
-            entityType = "campaign",
-            entityId = "cmp_1",
-            action = "launch",
-            requestedBy = "tester",
-            note = "unit test approval",
+            actionType = "launch", targetType = "campaign", targetId = "cmp_1",
+            payloadJson = "{}", reason = "unit test approval", requestedBy = "tester",
         )
 
         val pending = repo.pendingApprovals()
         assertTrue(pending.any { it.rowId == id })
 
-        vm.decideApproval(id, approve = true)
+        val vm2 = MarketingDashboardViewModel(repo, connectorRegistryForTest(repo))
+        vm2.decideApproval(id, approve = true)
         val decided = repo.approval(id)
         assertNotNull(decided)
         assertEquals("APPROVED", decided.status)

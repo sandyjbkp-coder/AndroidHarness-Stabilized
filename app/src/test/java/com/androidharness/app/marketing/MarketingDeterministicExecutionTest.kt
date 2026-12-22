@@ -200,6 +200,27 @@ class MarketingDeterministicExecutionTest {
         }
     }
 
+    private fun metric(
+        campaignId: String,
+        date: String,
+        dateStop: String,
+        spend: Double,
+        impressions: Long,
+        clicks: Long,
+        conversions: Long,
+        leads: Long,
+    ) = MarketingMetric(
+        campaignId = campaignId,
+        date = date,
+        dateStop = dateStop,
+        spend = spend,
+        impressions = impressions,
+        clicks = clicks,
+        conversions = conversions,
+        leads = leads,
+        isDemo = false,
+    )
+
     private fun formLead(externalId: String?, formId: String?, campaignId: String? = null, created: String) =
         com.androidharness.app.marketing.database.MarketingLead(
             externalId = externalId, campaignId = campaignId,
