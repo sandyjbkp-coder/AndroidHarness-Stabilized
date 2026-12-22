@@ -1,5 +1,7 @@
 package com.androidharness.app.marketing
 
+import com.androidharness.app.marketing.ai.MarketingAgentEngine
+import com.androidharness.app.marketing.ai.UnconfiguredMarketingModelRouter
 import com.androidharness.app.marketing.database.MarketingCampaign
 import com.androidharness.app.marketing.database.MarketingDiagnosticsEntity
 import com.androidharness.app.marketing.database.MarketingDao
@@ -60,9 +62,7 @@ class MarketingDeterministicExecutionTest {
                     status = "PAUSED", createdAt = 0L, updatedAt = 0L,
                 )
             )
-            // Rolling-window row: the single valid window-level aggregate.
             dao().upsertMetric(metric(cid, "2026-11-16", "2026-12-15", 6395.97, 100_000, 5_000, 166, 166))
-            // Daily history rows summing to the SAME totals — must not be added.
             dao().upsertMetric(metric(cid, "2026-12-14", "2026-12-14", 3000.00, 50_000, 2_500, 80, 80))
             dao().upsertMetric(metric(cid, "2026-12-15", "2026-12-15", 3395.97, 50_000, 2_500, 86, 86))
 
@@ -72,11 +72,9 @@ class MarketingDeterministicExecutionTest {
             assertEquals(166L, t.conversions)
             assertEquals(100_000L, t.impressions)
             assertEquals(5_000L, t.clicks)
-            // CPL from the same window dataset: 6395.97 / 166.
             assertEquals(6395.97 / 166.0, t.cpl ?: -1.0, 0.001)
             assertEquals(6395.97 / 166.0, t.cplead ?: -1.0, 0.001)
 
-            // Daily rows remain available, in date order, for trend charts.
             val daily = repo.dailyMetrics(cid, includeDemo = false)
             assertEquals(2, daily.size)
             assertEquals(listOf("2026-12-14", "2026-12-15"), daily.map { it.date })
@@ -99,7 +97,6 @@ class MarketingDeterministicExecutionTest {
             dao().upsertMetric(metric(cid, "2026-12-14", "2026-12-14", 100.0, 1_000, 50, 5, 5))
             dao().upsertMetric(metric(cid, "2026-12-15", "2026-12-15", 200.0, 2_000, 100, 10, 10))
             val t = repo.totals(cid, includeDemo = false)
-            // No window rows: latest dateStop's daily rows only (no cross-day sum).
             assertEquals(200.0, t.spend, 0.001)
             assertEquals(10L, t.leads)
         }
@@ -159,7 +156,6 @@ class MarketingDeterministicExecutionTest {
             createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(),
         )
         val (score, reasons) = e.scoreLead(lead)
-        // Missing fields are neutral: no negative-intent penalty, no HOT.
         assertTrue("partial lead score=$score reasons=$reasons", score < 70)
         assertTrue(reasons.none { it.contains("penal") || it.contains("negative") })
     }
@@ -192,9 +188,9 @@ class MarketingDeterministicExecutionTest {
 
             val rows = MarketingFormPerformanceTool.aggregate(repo, includeDemo = false)
             val byForm = rows.associateBy { it.formId }
-            val row111: com.androidharness.app.marketing.tools.MarketingFormPerformanceTool.FormRow = byForm["111"]!!
-            val row222: com.androidharness.app.marketing.tools.MarketingFormPerformanceTool.FormRow = byForm["222"]!!
-            val rowUnknown: com.androidharness.app.marketing.tools.MarketingFormPerformanceTool.FormRow = byForm["UNKNOWN"]!!
+            val row111: MarketingFormPerformanceTool.FormRow = byForm["111"]!!
+            val row222: MarketingFormPerformanceTool.FormRow = byForm["222"]!!
+            val rowUnknown: MarketingFormPerformanceTool.FormRow = byForm["UNKNOWN"]!!
             assertEquals(2, row111.count)
             assertEquals(1, row222.count)
             assertEquals(1, rowUnknown.count)
