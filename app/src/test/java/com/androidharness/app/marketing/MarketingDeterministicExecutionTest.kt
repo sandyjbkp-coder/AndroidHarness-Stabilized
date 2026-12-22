@@ -33,14 +33,14 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class MarketingDeterministicExecutionTest {
 
-    private lateinit var database: com.androidharness.app.data.db.Database
+    private lateinit var database: com.androidharness.app.data.db.AppDatabase
     private lateinit var repo: MarketingRepository
 
     @Before
     fun setUp() {
         database = Room.inMemoryDatabaseBuilder(
             ApplicationProvider.getApplicationContext<android.content.Context>(),
-            com.androidharness.app.data.db.Database::class.java
+            com.androidharness.app.data.db.AppDatabase::class.java
         ).build()
         repo = MarketingRepository(database.marketingDao())
     }
