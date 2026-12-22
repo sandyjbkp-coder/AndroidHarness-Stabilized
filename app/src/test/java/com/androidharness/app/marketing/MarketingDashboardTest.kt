@@ -42,7 +42,10 @@ class MarketingDashboardTest {
         ) {
             override fun openPrefs(context: android.content.Context): android.content.SharedPreferences =
                 object : android.content.SharedPreferences {
-                    override fun getAll(): MutableMap<String, *> = mutableMapOf()
+                    override fun getAll(): MutableMap<String, *> {
+                        val empty = mutableMapOf<String, *>()
+                        return empty
+                    }
                     override fun getString(key: String?, defValue: String?): String? = defValue
                     override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = defValues
                     override fun getInt(key: String?, defValue: Int) = defValue
