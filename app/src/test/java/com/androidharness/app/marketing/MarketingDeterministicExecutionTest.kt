@@ -14,6 +14,7 @@ import com.androidharness.app.marketing.database.ToolCallRecord
 import com.androidharness.app.marketing.database.FailurePattern
 import com.androidharness.app.marketing.database.CorrectiveAction
 import com.androidharness.app.marketing.database.ToolExecutionStat
+import com.androidharness.app.marketing.tools.MarketingFormPerformanceTool
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
