@@ -90,21 +90,14 @@ class MarketingDiagnosticsTest {
     @Test
     fun `failure pattern persists and is queryable`() = runBlocking {
         val pattern = FailurePattern(
+            fingerprint = "fp-marketing_meta_sync-429",
             toolName = "marketing_meta_sync",
-            errorCode = "429",
-            errorSubCode = null,
-            errorType = "API_ERROR",
-            errorMessage = "rate limited",
-            failureAnalysisJson = "{\"type\":\"rate_limit\"}",
-            failedArgumentsJson = "{\"preset\":\"LAST_30_DAYS\"}",
-            rootCause = null,
-            correctiveAction = null,
-            testPayloadJson = null,
-            occurrenceCount = 1,
-            firstSeen = System.currentTimeMillis(),
-            lastSeen = System.currentTimeMillis(),
+            accountId = "act_1883619811828291",
+            pageId = null,
+            count = 1,
+            lastErrorCode = "429",
+            lastHttpStatus = 429,
             resolved = false,
-            verifiedByTest = false,
         )
         val rowId = repo.insertFailurePattern(pattern)
         assertNotNull(rowId)

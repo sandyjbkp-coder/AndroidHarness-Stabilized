@@ -38,7 +38,7 @@ class MarketingErrorObservabilityTest {
     fun diagnosticsStoreKeepsCompleteBodyWithoutTruncation() {
         MarketingDiagnostics.clearForTest()
         val longBody = MarketingErrorRedactor.redact(sampleBody + "x".repeat(5000))
-        MarketingDiagnostics.record(400, "v21.0", "graph.facebook.com/{version}/519708137889889/leadgen_forms", "req-1", "AbC123xYz", longBody)
+        MarketingDiagnostics.record(400, "v21.0", "graph.facebook.com/{version}/519708137889889/leadgen_forms", "req-1", "AbC123xYz", longBody, null)
         val recent = MarketingDiagnostics.recent()
         assertEquals(1, recent.size)
         assertTrue(recent[0].length > 5000)

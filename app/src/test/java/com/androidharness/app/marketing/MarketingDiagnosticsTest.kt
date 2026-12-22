@@ -41,7 +41,7 @@ class MarketingDiagnosticsTest {
     }
 
     @Test
-    fun testAllFiveEntitiesRegistered() {
+    fun testAllFiveEntitiesRegistered() = runBlocking {
         // If we can query without error, the entities are registered
         val recent = database.marketingDao().getRecentToolCallRecords(0)
         assertTrue(true)
