@@ -1,22 +1,19 @@
 package com.androidharness.app.marketing
 
+import com.androidharness.app.marketing.database.MarketingCampaign
 import com.androidharness.app.marketing.database.MarketingDiagnosticsEntity
 import com.androidharness.app.marketing.database.MarketingDao
+import com.androidharness.app.marketing.database.MarketingKbDoc
+import com.androidharness.app.marketing.database.MarketingLead
+import com.androidharness.app.marketing.database.MarketingMetric
+import com.androidharness.app.marketing.database.MarketingRecommendation
+import com.androidharness.app.marketing.database.MarketingReport
 import com.androidharness.app.marketing.database.MarketingRepository
-import com.androidharness.app.marketing.database.MarketingEntities.ComputeInput
-import com.androidharness.app.marketing.database.MarketingEntities.CreativeInput
-import com.androidharness.app.marketing.database.MarketingEntities.MarketingCampaign
-import com.androidharness.app.marketing.database.MarketingEntities.MarketingMetric
-import com.androidharness.app.marketing.database.MarketingEntities.MarketingLead
-import com.androidharness.app.marketing.database.MarketingEntities.MarketingRecommendation
-import com.androidharness.app.marketing.database.MarketingEntities.MarketingReport
-import com.androidharness.app.marketing.database.MarketingEntities.MarketingApproval
-import com.androidharness.app.marketing.database.MarketingEntities.MarketingSyncQueueItem
-import com.androidharness.app.marketing.database.MarketingEntities.MarketingKbDoc
-import com.androidharness.app.marketing.database.MarketingEntities.ToolCallRecord
-import com.androidharness.app.marketing.database.MarketingEntities.FailurePattern
-import com.androidharness.app.marketing.database.MarketingEntities.CorrectiveAction
-import com.androidharness.app.marketing.database.MarketingEntities.ToolExecutionStat
+import com.androidharness.app.marketing.database.MarketingSyncQueueItem
+import com.androidharness.app.marketing.database.ToolCallRecord
+import com.androidharness.app.marketing.database.FailurePattern
+import com.androidharness.app.marketing.database.CorrectiveAction
+import com.androidharness.app.marketing.database.ToolExecutionStat
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -28,6 +25,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MarketingDeterministicExecutionTest {
@@ -55,17 +53,17 @@ class MarketingDeterministicExecutionTest {
         runBlocking {
             val repo = MarketingRepository(database.marketingDao())
             val cid = "meta-120250435137680752"
-            dao.upsertCampaign(
-                com.androidharness.app.marketing.database.MarketingCampaign(
+            dao().upsertCampaign(
+                MarketingCampaign(
                     id = cid, adAccountId = "act_1883619811828291", name = "Prod",
                     status = "PAUSED", createdAt = 0L, updatedAt = 0L,
                 )
             )
             // Rolling-window row: the single valid window-level aggregate.
-            dao.upsertMetric(metric(cid, "2026-11-16", "2026-12-15", 6395.97, 100_000, 5_000, 166, 166))
+            dao().upsertMetric(metric(cid, "2026-11-16", "2026-12-15", 6395.97, 100_000, 5_000, 166, 166))
             // Daily history rows summing to the SAME totals — must not be added.
-            dao.upsertMetric(metric(cid, "2026-12-14", "2026-12-14", 3000.00, 50_000, 2_500, 80, 80))
-            dao.upsertMetric(metric(cid, "2026-12-15", "2026-12-15", 3395.97, 50_000, 2_500, 86, 86))
+            dao().upsertMetric(metric(cid, "2026-12-14", "2026-12-14", 3000.00, 50_000, 2_500, 80, 80))
+            dao().upsertMetric(metric(cid, "2026-12-15", "2026-12-15", 3395.97, 50_000, 2_500, 86, 86))
 
             val t = repo.totals(cid, includeDemo = false)
             assertEquals(6395.97, t.spend, 0.001)
@@ -91,14 +89,14 @@ class MarketingDeterministicExecutionTest {
             val dao = database.marketingDao()
             val repo = MarketingRepository(dao)
             val cid = "c1"
-            dao.upsertCampaign(
-                com.androidharness.app.marketing.database.MarketingCampaign(
+            dao().upsertCampaign(
+                MarketingCampaign(
                     id = cid, adAccountId = "act_1883619811828291", name = "Prod",
                     status = "PAUSED", createdAt = 0L, updatedAt = 0L,
                 )
             )
-            dao.upsertMetric(metric(cid, "2026-12-14", "2026-12-14", 100.0, 1_000, 50, 5, 5))
-            dao.upsertMetric(metric(cid, "2026-12-15", "2026-12-15", 200.0, 2_000, 100, 10, 10))
+            dao().upsertMetric(metric(cid, "2026-12-14", "2026-12-14", 100.0, 1_000, 50, 5, 5))
+            dao().upsertMetric(metric(cid, "2026-12-15", "2026-12-15", 200.0, 2_000, 100, 10, 10))
             val t = repo.totals(cid, includeDemo = false)
             // No window rows: latest dateStop's daily rows only (no cross-day sum).
             assertEquals(200.0, t.spend, 0.001)
@@ -112,16 +110,16 @@ class MarketingDeterministicExecutionTest {
             val dao = database.marketingDao()
             val repo = MarketingRepository(dao)
             val cid = "meta-120250435137680752"
-            dao.upsertCampaign(
-                com.androidharness.app.marketing.database.MarketingCampaign(
+            dao().upsertCampaign(
+                MarketingCampaign(
                     id = cid, adAccountId = "act_1883619811828291", name = "Prod",
                     status = "PAUSED", createdAt = 0L, updatedAt = 0L,
                 )
             )
-            dao.upsertMetric(metric(cid, "2026-11-16", "2026-12-15", 6395.97, 100_000, 5_000, 166, 166))
+            dao().upsertMetric(metric(cid, "2026-11-16", "2026-12-15", 6395.97, 100_000, 5_000, 166, 166))
             repeat(3700) { i ->
                 val d = "2026-12-${((i % 28) + 1).toString().padStart(2, '0')}"
-                dao.upsertMetric(metric(cid, d, d, 1.0, 1, 1, 1, 1))
+                dao().upsertMetric(metric(cid, d, d, 1.0, 1, 1, 1, 1))
             }
             val t = repo.totals(cid, includeDemo = false)
             assertEquals(6395.97, t.spend, 0.001)
@@ -185,11 +183,11 @@ class MarketingDeterministicExecutionTest {
         runBlocking {
             val dao = database.marketingDao()
             val repo = MarketingRepository(dao)
-            dao.insertLead(formLead("lead-1", "111", created = "2026-12-01T10:00:00+0000"))
-            dao.insertLead(formLead("lead-2", "111", campaignId = "meta-999", created = "2026-12-03T10:00:00+0000"))
-            dao.insertLead(formLead("lead-3", "222", created = "2026-12-02T10:00:00+0000"))
-            dao.insertLead(formLead("lead-1", "111", created = "2026-12-01T11:00:00+0000")) // dup externalId
-            dao.insertLead(formLead("lead-9", null, created = "2026-12-04T10:00:00+0000")) // UNKNOWN bucket
+            dao().insertLead(formLead("lead-1", "111", created = "2026-12-01T10:00:00+0000"))
+            dao().insertLead(formLead("lead-2", "111", campaignId = "meta-999", created = "2026-12-03T10:00:00+0000"))
+            dao().insertLead(formLead("lead-3", "222", created = "2026-12-02T10:00:00+0000"))
+            dao().insertLead(formLead("lead-1", "111", created = "2026-12-01T11:00:00+0000")) // dup externalId
+            dao().insertLead(formLead("lead-9", null, created = "2026-12-04T10:00:00+0000")) // UNKNOWN bucket
 
             val rows = MarketingFormPerformanceTool.aggregate(repo, includeDemo = false)
             val byForm = rows.associateBy { it.formId }
