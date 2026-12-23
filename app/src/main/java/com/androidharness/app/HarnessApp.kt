@@ -182,7 +182,7 @@ class AppContainer(val appContext: Context) {
     )
     // Wire the harness ToolRegistry + workspace into the marketing module so
     // MarketingModelRouter.executeToolCall can resolve and run registered
-    // MarketingTools (campaign analyst, lead intelligence, report gen, …).
+    // MarketingTools (campaign analyst, lead intelligence, report gen, ...).
     com.androidharness.app.marketing.core.MarketingModule.bindRouter(
         settings = settings,
         providers = com.androidharness.app.data.ProviderRepository(appContext, keys),
