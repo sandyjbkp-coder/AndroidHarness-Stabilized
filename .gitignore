@@ -96,3 +96,25 @@ id_ed25519
 # --- Backend dependencies / local logs ---
 node_modules/
 *.log
+
+# --- AndroidHarness local debug/build scripts (do not commit) ---
+build_ci.sh
+repack_aapt2.py
+run_exectest.sh
+run_exectest2.sh
+run_exectest3.sh
+run_exectest4.sh
+run_exectest5.sh
+test_aapt2.sh
+ExecAapt2.java
+ExecAapt2.class
+ExecAapt2Daemon.java
+ExecAapt2Daemon.class
+ExecTest.java
+ExecTest.class
+ExecTest2.java
+ExecTest2.class
+
+# --- CI build runtime state (do not commit) ---
+.harness_ci_build.pid
+.jvm_tmp/
