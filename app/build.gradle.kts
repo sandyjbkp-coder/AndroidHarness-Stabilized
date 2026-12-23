@@ -156,9 +156,9 @@ configurations.configureEach {
 
 configurations.all {
     resolutionStrategy {
-        force("org.jetbrains.kotlinx:kotlinx-serialization-json:2.4.0")
-        force("org.jetbrains.kotlinx:kotlinx-serialization-core:2.4.0")
-        force("org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:2.4.0")
+        force("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+        force("org.jetbrains.kotlinx:kotlinx-serialization-core:1.9.0")
+        force("org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.9.0")
     }
 }
 
