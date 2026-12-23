@@ -644,30 +644,6 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        /** v20 -> v21: marketing_agent_runs table (Phase 2 agent-run history). */
-        val MIGRATION_20_21 = object : androidx.room.migration.Migration(20, 21) {
-            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS `marketing_agent_runs` (
-                      `runId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                      `userQuery` TEXT NOT NULL,
-                      `selectedAgent` TEXT NOT NULL,
-                      `status` TEXT NOT NULL DEFAULT 'RUNNING',
-                      `startedAt` INTEGER NOT NULL,
-                      `completedAt` INTEGER,
-                      `toolCallsJson` TEXT NOT NULL DEFAULT '[]',
-                      `finalResponse` TEXT NOT NULL DEFAULT '',
-                      `recommendationsJson` TEXT NOT NULL DEFAULT '[]',
-                      `errorDetails` TEXT
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_agent_runs_startedAt` ON `marketing_agent_runs` (`startedAt`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_agent_runs_selectedAgent` ON `marketing_agent_runs` (`selectedAgent`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_marketing_agent_runs_status` ON `marketing_agent_runs` (`status`)")
-            }
-        }
 
         val MIGRATION_13_14 = object : androidx.room.migration.Migration(13, 14) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
