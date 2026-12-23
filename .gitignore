@@ -77,7 +77,8 @@ research/
 **/*.jsonl
 **/byb_monitor*.log
 **/byb_monitor_state.json
-**/.harness/
+**/.harness/*/
+!.harness/capability-registry/
 **/.gradle-native/
 **/net/**
 
