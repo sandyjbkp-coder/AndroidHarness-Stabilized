@@ -8,6 +8,7 @@ import com.androidharness.app.marketing.database.MarketingCampaign
 import com.androidharness.app.marketing.database.MarketingLead
 import com.androidharness.app.marketing.database.MarketingMetric
 import com.androidharness.app.marketing.database.MarketingRecommendation
+import com.androidharness.app.marketing.database.AgentExecution
 import com.androidharness.app.marketing.database.MarketingRepository
 import com.androidharness.app.marketing.reports.MarketingReports
 import kotlinx.coroutines.flow.first
@@ -534,7 +535,7 @@ class MarketingAgentEngine(
                     toolName = "marketing_generate_report",
                     args = buildJsonObject {
                         put("include_demo", kotlinx.serialization.json.JsonPrimitive(request.includeDemo))
-                        put("kind", "weekly")
+                        put("kind", kotlinx.serialization.json.JsonPrimitive("weekly"))
                     }.toString(),
                     fallback = runDeterministicFallback(normalized, request.includeDemo),
                 )
@@ -604,7 +605,7 @@ class MarketingAgentEngine(
             val out = router.executeToolCall(MarketingModelRouter.ToolCallRequest(toolName = toolName, argumentsJson = args))
             if (!toolSucceeded(out.resultJson)) throw IllegalStateException("tool returned not-ok")
             val parsed = parseToolOutput(out.resultJson)
-            toolsExecuted += mapOf("tool" to toolName, "ok" to true)
+            toolsExecuted += mapOf<String, Any?>("tool" to toolName, "ok" to true)
             AgentWorkflowResult(
                 agent = "MARKETING_AGENT", requestText = toolName, summary = parsed,
                 recommendations = emptyList(), toolsExecutedJson = encodeTools(toolsExecuted),
@@ -740,10 +741,10 @@ class MarketingAgentEngine(
                 add(buildJsonObject {
                     m.forEach { (k, v) ->
                         when (v) {
-                            is String -> put(k, v)
-                            is Boolean -> put(k, v)
-                            is Number -> put(k, v)
-                            else -> put(k, v.toString())
+                            is String -> put(k, kotlinx.serialization.json.JsonPrimitive(v))
+                            is Boolean -> put(k, kotlinx.serialization.json.JsonPrimitive(v))
+                            is Number -> put(k, kotlinx.serialization.json.JsonPrimitive(v))
+                            else -> put(k, kotlinx.serialization.json.JsonPrimitive(v.toString()))
                         }
                     }
                 })
