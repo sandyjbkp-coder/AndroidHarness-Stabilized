@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.decodeFromString
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonPrimitive
 import java.text.Normalizer
 import java.util.Locale
@@ -504,36 +504,36 @@ class MarketingAgentEngine(
             val toolResult = when (capability) {
                 "CAMPAIGN_PERFORMANCE" -> executeOrFallback(
                     toolName = "marketing_campaign_summary",
-                    args = buildJsonObject { put("include_demo", request.includeDemo) }.toString(),
+                    args = buildJsonObject { put("include_demo", kotlinx.serialization.json.JsonPrimitive(request.includeDemo)) }.toString(),
                     fallback = runDeterministicFallback(normalized, request.includeDemo),
                 )
                 "LEAD_INTELLIGENCE" -> executeOrFallback(
                     toolName = "marketing_run_lead_intelligence",
-                    args = buildJsonObject { put("include_demo", request.includeDemo) }.toString(),
+                    args = buildJsonObject { put("include_demo", kotlinx.serialization.json.JsonPrimitive(request.includeDemo)) }.toString(),
                     fallback = runDeterministicFallback(normalized, request.includeDemo),
                 )
                 "CPL_ANALYSIS" -> executeOrFallback(
                     toolName = "marketing_run_campaign_analyst",
                     args = buildJsonObject {
-                        put("include_demo", request.includeDemo)
-                        put("cpl_threshold", "1000")
+                        put("include_demo", kotlinx.serialization.json.JsonPrimitive(request.includeDemo))
+                        put("cpl_threshold", kotlinx.serialization.json.JsonPrimitive("1000"))
                     }.toString(),
                     fallback = runDeterministicFallback(normalized, request.includeDemo),
                 )
                 "CAMPAIGN_COMPARISON" -> executeOrFallback(
                     toolName = "marketing_campaign_summary",
-                    args = buildJsonObject { put("include_demo", request.includeDemo) }.toString(),
+                    args = buildJsonObject { put("include_demo", kotlinx.serialization.json.JsonPrimitive(request.includeDemo)) }.toString(),
                     fallback = runDeterministicFallback(normalized, request.includeDemo),
                 )
                 "BUDGET_UTILIZATION" -> executeOrFallback(
                     toolName = "marketing_campaign_summary",
-                    args = buildJsonObject { put("include_demo", request.includeDemo) }.toString(),
+                    args = buildJsonObject { put("include_demo", kotlinx.serialization.json.JsonPrimitive(request.includeDemo)) }.toString(),
                     fallback = runDeterministicFallback(normalized, request.includeDemo),
                 )
                 "REPORT_GENERATION" -> executeOrFallback(
                     toolName = "marketing_generate_report",
                     args = buildJsonObject {
-                        put("include_demo", request.includeDemo)
+                        put("include_demo", kotlinx.serialization.json.JsonPrimitive(request.includeDemo))
                         put("kind", "weekly")
                     }.toString(),
                     fallback = runDeterministicFallback(normalized, request.includeDemo),
@@ -716,7 +716,7 @@ class MarketingAgentEngine(
 
     private fun parseToolOutput(resultJson: String): String {
         try {
-            val obj = kotlinx.serialization.json.decodeFromString<JsonObject>(resultJson)
+            val obj = Json.decodeFromString<JsonObject>(resultJson)
             val ok = obj["ok"]?.jsonPrimitive?.content?.toBoolean() ?: false
             val output = obj["output"]?.jsonPrimitive?.content
             if (!ok) return "Tool returned error: ${obj["error"]?.jsonPrimitive?.content ?: "unknown"}"
@@ -729,7 +729,7 @@ class MarketingAgentEngine(
     /** Check the "ok" boolean in a tool result JSON payload. */
     private fun toolSucceeded(resultJson: String): Boolean {
         return try {
-            val obj = kotlinx.serialization.json.decodeFromString<JsonObject>(resultJson)
+            val obj = Json.decodeFromString<JsonObject>(resultJson)
             obj["ok"]?.jsonPrimitive?.content?.toBoolean() ?: false
         } catch (_: Exception) { false }
     }
