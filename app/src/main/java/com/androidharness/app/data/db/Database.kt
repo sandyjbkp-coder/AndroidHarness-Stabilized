@@ -402,6 +402,19 @@ interface HarnessDao {
         com.androidharness.app.marketing.database.MarketingRecommendation::class,
         com.androidharness.app.marketing.database.MarketingReport::class,
         com.androidharness.app.marketing.database.MarketingApproval::class,
+        com.androidharness.app.marketing.database.MarketingSyncQueueItem::class,
+        com.androidharness.app.marketing.database.MarketingKbDoc::class,
+        com.androidharness.app.marketing.database.ToolCallRecord::class,
+        com.androidharness.app.marketing.database.FailurePattern::class,
+        com.androidharness.app.marketing.database.CorrectiveAction::class,
+        com.androidharness.app.marketing.database.ToolExecutionStat::class,
+        com.androidharness.app.marketing.database.MarketingDiagnosticsEntity::class,
+        com.androidharness.app.marketing.database.AgentExecution::class,
+        com.androidharness.app.marketing.database.MarketingAgentRun::class,
+    ],
+    version = 21,
+    exportSchema = false,
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): HarnessDao
     abstract fun marketingDao(): com.androidharness.app.marketing.database.MarketingDao
