@@ -234,4 +234,3 @@ jobs:
             echo "| APK upload | $UPLOAD_RESULT |"
             echo "| Test report upload | $REPORT_RESULT |"
           } >> "$GITHUB_STEP_SUMMARY"
-// Force fresh CI build
