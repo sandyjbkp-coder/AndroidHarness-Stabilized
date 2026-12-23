@@ -154,6 +154,14 @@ configurations.configureEach {
     }
 }
 
+configurations.all {
+    resolutionStrategy {
+        force(org.jetbrains.kotlinx:kotlinx-serialization-json:2.4.0)
+        force(org.jetbrains.kotlinx:kotlinx-serialization-core:2.4.0)
+        force(org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:2.4.0)
+    }
+}
+
 dependencies {
     ksp(libs.room.compiler)
 
