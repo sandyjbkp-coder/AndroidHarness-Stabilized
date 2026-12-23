@@ -33,11 +33,47 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "17"
 
-      - name: Set up Gradle (caching)
-        uses: gradle/actions/setup-gradle@v6
+      # 3. Marketing Phase 1 tests
+      - name: Marketing Phase 1 tests
+        id: phase1
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingPhase1Test" --no-daemon --stacktrace
 
+      # 3b. Phase 9.1 regression tests (window totals, lead scoring, per-form)
+      - name: Phase 9.1 regression tests
+        id: phase91
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingPhase91Test" --no-daemon --stacktrace
+
+      # 3c. Phase 10 tests
+      - name: Phase 10 tests
+        id: phase10
+        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingPhase10Test" --no-daemon --stacktrace
+
+      # 3d. Error observability tests (full-error preservation + redaction)
+      - name: Error observability tests
+        id: observability
+        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingErrorObservabilityTest" --no-daemon --stacktrace
+
+      # 3e. Describe-tool read-only tests
+      - name: Describe tool tests
+        id: describe
+        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingDescribeToolTest" --no-daemon --stacktrace
+
+      # 3f. Deterministic executor tests
+      - name: Deterministic executor tests
+        id: deterministic
+        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingDeterministicExecutorTest" --no-daemon --stacktrace
+
+      
       - name: Decode signing keystore from secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -98,3 +134,54 @@ jobs:
           name: ${{ steps.apk.outputs.name }}
           path: dist/*.apk
           retention-days: 30
+
+# 7. Upload test reports
+      - name: Upload test reports
+        id: upload_reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/
+          retention-days: 1
+          if-no-files-found: warn
+          compression-level: 0
+
+      # 8. Final job summary
+      - name: CI Build Summary
+        if: always()
+        shell: bash
+        env:
+          COMPILE_RESULT: ${{ steps.compile.outcome }}
+          FOUNDATION_RESULT: ${{ steps.foundation.outcome }}
+          PHASE1_RESULT: ${{ steps.phase1.outcome }}
+          PHASE91_RESULT: ${{ steps.phase91.outcome }}
+          PHASE10_RESULT: ${{ steps.phase10.outcome }}
+          OBSERVABILITY_RESULT: ${{ steps.observability.outcome }}
+          DESCRIBE_RESULT: ${{ steps.describe.outcome }}
+          DETERMINISTIC_RESULT: ${{ steps.deterministic.outcome }}
+          APK_RESULT: ${{ steps.apk.outcome }}
+          VERIFY_RESULT: ${{ steps.verify.outcome }}
+          UPLOAD_RESULT: ${{ steps.upload_apk.outcome }}
+          REPORT_RESULT: ${{ steps.upload_reports.outcome }}
+        run: |
+          {
+            echo "## AndroidHarness CI Result"
+            echo ""
+            echo "| Stage | Result |"
+            echo "|---|---|"
+            echo "| Kotlin compilation | $COMPILE_RESULT |"
+            echo "| Foundation tests | $FOUNDATION_RESULT |"
+            echo "| Marketing Phase 1 tests | $PHASE1_RESULT |"
+            echo "| Phase 9.1 regression tests | $PHASE91_RESULT |"
+            echo "| Phase 10 tests | $PHASE10_RESULT |"
+            echo "| Error observability tests | $OBSERVABILITY_RESULT |"
+            echo "| Describe tool tests | $DESCRIBE_RESULT |"
+            echo "| Deterministic executor tests | $DETERMINISTIC_RESULT |"
+            echo "| APK build | $APK_RESULT |"
+            echo "| APK verification | $VERIFY_RESULT |"
+            echo "| APK upload | $UPLOAD_RESULT |"
+            echo "| Test report upload | $REPORT_RESULT |"
+          } >> "$GITHUB_STEP_SUMMARY"
