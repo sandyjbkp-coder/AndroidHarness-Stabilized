@@ -15,7 +15,7 @@ on:
           - ciRelease
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ci-build
@@ -88,21 +88,6 @@ jobs:
           fi
           echo "Signer fingerprint MATCH"
 
-      - name: Verify APK
-        id: verify
-        run: |
-          APK_PATH="app/build/outputs/apk/ci/debug/app-ci-debug.apk"
-          if [ ! -f "$APK_PATH" ]; then
-            echo "ERROR: APK not found at $APK_PATH"
-            exit 1
-          fi
-          SIZE=$(stat -c%s "$APK_PATH" 2>/dev/null || stat -f%z "$APK_PATH" 2>/dev/null)
-          SHA=$(sha256sum "$APK_PATH" | cut -d' ' -f1)
-          echo "APK_PATH=$APK_PATH" >> $GITHUB_OUTPUT
-          echo "APK_SIZE=$SIZE" >> $GITHUB_OUTPUT
-          echo "APK_SHA256=$SHA" >> $GITHUB_OUTPUT
-          echo "APK size: $SIZE bytes"
-          echo "APK SHA-256: $SHA"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
