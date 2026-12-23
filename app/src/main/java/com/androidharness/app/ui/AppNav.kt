@@ -111,6 +111,7 @@ import com.androidharness.app.data.db.SessionEntity
 import com.androidharness.app.ui.chat.ChatScreen
 import com.androidharness.app.ui.chat.ChatViewModel
 import com.androidharness.app.ui.buildtest.BuildTestScreen
+import com.androidharness.app.ui.capabilities.CapabilityRegistryScreen
 import com.androidharness.app.ui.common.HarnessMark
 import com.androidharness.app.ui.common.ProviderMark
 import com.androidharness.app.ui.common.formatRelativeTime
@@ -851,6 +852,12 @@ fun AppNav(container: AppContainer) {
                         scope.launch { container.settings.setLastActiveSessionId(null) }
                         nav.navigate("chat")
                     },
+                )
+            }
+            composable("capabilities") {
+                CapabilityRegistryScreen(
+                    container = container,
+                    onBack = { nav.popBackStack() },
                 )
             }
             composable("settings") {

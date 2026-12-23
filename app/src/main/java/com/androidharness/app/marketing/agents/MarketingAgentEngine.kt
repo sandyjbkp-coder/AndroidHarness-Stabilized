@@ -433,6 +433,21 @@ class MarketingAgentEngine(
         }
     }
 
+    /**
+     * Natural-language dispatch (Phase 2). Intent is matched by keywords;
+     * falls back to a general report when unknown.
+     */
+    suspend fun runNaturalLanguage(question: String): AgentOutput {
+        val q = question.lowercase()
+        return when {
+            q.contains("lead") -> runLeadIntelligence(includeDemo = false)
+            q.contains("seo") || q.contains("keyword") -> runSeoStrategist(keywords = emptyList())
+            q.contains("creative") || q.contains("copy") || q.contains("ad") -> runCreativeAnalyst(creatives = emptyList())
+            q.contains("report") || q.contains("summary") || q.contains("overview") -> runMarketingReporter(includeDemo = false)
+            else -> runCampaignAnalyst(includeDemo = false)
+        }
+    }
+
     private fun Double.format2(): String = String.format(Locale.US, "%.2f", this)
 
     companion object { const val INSUFFICIENT_DATA_SCORE = -1

@@ -237,4 +237,17 @@ interface MarketingDao {
 
     @Query("SELECT * FROM failure_patterns WHERE fingerprint = :fingerprint ORDER BY lastSeen DESC LIMIT 1")
     suspend fun getFailurePatternByFingerprint(fingerprint: String): FailurePattern?
+
+    // ---- marketing agent runs ----
+    @Insert
+    suspend fun insertAgentRun(r: MarketingAgentRun): Long
+
+    @Update
+    suspend fun updateAgentRun(r: MarketingAgentRun)
+
+    @Query("SELECT * FROM marketing_agent_runs ORDER BY startedAt DESC LIMIT :limit")
+    fun agentRunsFlow(limit: Int = 50): Flow<List<MarketingAgentRun>>
+
+    @Query("SELECT * FROM marketing_agent_runs WHERE runId = :runId")
+    suspend fun agentRun(runId: Long): MarketingAgentRun?
 }

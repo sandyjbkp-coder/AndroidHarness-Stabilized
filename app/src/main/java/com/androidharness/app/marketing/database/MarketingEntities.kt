@@ -314,3 +314,23 @@ data class ToolExecutionStat(
     val lastErrorCode: String? = null,
 )
 
+/**
+ * Persistent record of a Marketing Agent run (Phase 2).
+ */
+@Entity(
+    tableName = "marketing_agent_runs",
+    indices = [Index("startedAt"), Index("selectedAgent"), Index("status")],
+)
+data class MarketingAgentRun(
+    @PrimaryKey(autoGenerate = true) val runId: Long = 0,
+    val userQuery: String,
+    val selectedAgent: String,
+    val status: String = "RUNNING",        // RUNNING | COMPLETED | FAILED | PARTIAL
+    val startedAt: Long = System.currentTimeMillis(),
+    val completedAt: Long? = null,
+    val toolCallsJson: String = "[]",      // JSON array of {name,args,result,ok,durationMs}
+    val finalResponse: String = "",
+    val recommendationsJson: String = "[]",
+    val errorDetails: String? = null,
+)
+

@@ -275,4 +275,31 @@ class MarketingRepository(private val dao: MarketingDao) {
 
     suspend fun insertToolCallRecord(record: ToolCallRecord): Long = dao.insertToolCallRecord(record)
     suspend fun insertToolExecutionStat(stat: ToolExecutionStat): Long = dao.insertToolExecutionStat(stat)
+
+    // ---- agent runs ----
+    suspend fun startAgentRun(query: String, selectedAgent: String): Long =
+        dao.insertAgentRun(MarketingAgentRun(userQuery = query, selectedAgent = selectedAgent))
+
+    suspend fun completeAgentRun(
+        runId: Long,
+        status: String,
+        toolCallsJson: String,
+        finalResponse: String,
+        recommendationsJson: String,
+        errorDetails: String? = null,
+    ) {
+        val existing = dao.agentRun(runId) ?: return
+        dao.updateAgentRun(
+            existing.copy(
+                status = status,
+                completedAt = System.currentTimeMillis(),
+                toolCallsJson = toolCallsJson,
+                finalResponse = finalResponse,
+                recommendationsJson = recommendationsJson,
+                errorDetails = errorDetails,
+            )
+        )
+    }
+
+    fun agentRuns(limit: Int = 50): Flow<List<MarketingAgentRun>> = dao.agentRunsFlow(limit)
 }
