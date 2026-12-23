@@ -56,6 +56,9 @@ class MarketingAgentEngine(
     private val _runLog = mutableListOf<AgentRunStatus>()
     val runLog: List<AgentRunStatus> get() = _runLog.toList()
 
+    /** Tools executed during the current agent run (class-level for executeOrFallback). */
+    private val toolsExecuted = mutableListOf<Map<String, Any?>>()
+
     private fun log(agent: String, ok: Boolean, msg: String, created: Int = 0) {
         _runLog.add(AgentRunStatus(agent, ok, msg, created))
         while (_runLog.size > 200) _runLog.removeAt(0)
@@ -489,7 +492,6 @@ class MarketingAgentEngine(
         val agent = "MARKETING_AGENT"
         val startedAt = System.currentTimeMillis()
         val normalized = normalize(request.requestText)
-        val toolsExecuted = mutableListOf<Map<String, Any?>>()
         var recommendations = emptyList<MarketingRecommendation>()
         var summary = ""
         var error: String? = null

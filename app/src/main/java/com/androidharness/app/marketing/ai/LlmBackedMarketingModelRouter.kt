@@ -13,6 +13,8 @@ import com.androidharness.app.workspace.WorkspaceFs
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.decodeFromString
 import kotlinx.serialization.json.encodeToString
 import kotlinx.serialization.json.json
@@ -112,8 +114,8 @@ class LlmBackedMarketingModelRouter(
         val tool = registry.get(request.toolName) ?: return MarketingModelRouter.ToolCallResponse(
             toolName = request.toolName,
             resultJson = buildJsonObject {
-                put("ok", false)
-                put("error", "unknown tool: ${request.toolName}")
+                put("ok", kotlinx.serialization.json.JsonPrimitive(false))
+                put("error", kotlinx.serialization.json.JsonPrimitive("unknown tool: ${request.toolName}"))
             }.toString(),
             providerId = "marketing-router",
         )
@@ -125,7 +127,7 @@ class LlmBackedMarketingModelRouter(
             return MarketingModelRouter.ToolCallResponse(
                 toolName = request.toolName,
                 resultJson = buildJsonObject {
-                    put("ok", false)
+                    put("ok", kotlinx.serialization.json.JsonPrimitive(false))
                     put("error", "invalid arguments JSON: ${e.message}")
                 }.toString(),
                 providerId = "marketing-router",
