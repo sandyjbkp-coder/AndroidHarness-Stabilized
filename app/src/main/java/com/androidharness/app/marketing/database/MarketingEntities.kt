@@ -315,7 +315,7 @@ data class ToolExecutionStat(
 )
 
 /**
- * Persistent record of a Marketing Agent run (Phase 2).
+ * Persistent record of a Marketing Agent run (Phase 10.2).
  */
 @Entity(
     tableName = "marketing_agent_runs",
@@ -332,5 +332,36 @@ data class MarketingAgentRun(
     val finalResponse: String = "",
     val recommendationsJson: String = "[]",
     val errorDetails: String? = null,
+)
+
+/**
+ * Persistent agent execution history (Phase 2).
+ *
+ * One row per user-driven agent run: the natural-language request, the
+ * tools resolved/executed, their results/errors, timestamps, and the
+ * final recommendation. Kept separate from [MarketingReport] so dashboard
+ * history can list every agent execution (not just report-kind runs).
+ */
+@Entity(
+    tableName = "agent_executions",
+    indices = [
+        Index("agent"),
+        Index("status"),
+        Index("startedAt"),
+        Index("isDemo"),
+    ],
+)
+data class AgentExecution(
+    @PrimaryKey(autoGenerate = true) val rowId: Long = 0,
+    val agent: String,                    // MARKETING_AGENT
+    val requestText: String,              // user natural-language request
+    val toolsExecutedJson: String = "[]", // [{tool, args, ok, error, durationMs}]
+    val resultSummary: String = "",       // short human-readable outcome
+    val error: String? = null,            // structured error if failed
+    val recommendationCount: Int = 0,
+    val status: String = "SUCCESS",       // SUCCESS | PARTIAL | FAILED
+    val startedAt: Long = System.currentTimeMillis(),
+    val completedAt: Long? = null,
+    val isDemo: Boolean = false,
 )
 

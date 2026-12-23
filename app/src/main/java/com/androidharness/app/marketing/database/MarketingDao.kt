@@ -219,6 +219,16 @@ interface MarketingDao {
     @Query("SELECT * FROM tool_execution_stats WHERE toolName = :toolName ORDER BY date DESC LIMIT :limit")
     suspend fun getToolExecutionStats(toolName: String, limit: Int = 30): List<ToolExecutionStat>
 
+    // ---- agent execution history (Phase 2) ----
+    @Query("SELECT * FROM agent_executions ORDER BY startedAt DESC")
+    fun getAgentExecutionsFlow(): Flow<List<AgentExecution>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAgentExecution(record: AgentExecution): Long
+
+    @Query("SELECT * FROM agent_executions WHERE rowId = :rowId")
+    suspend fun getAgentExecution(rowId: Long): AgentExecution?
+
     // ---- failure patterns ----
     @Query("SELECT COUNT(*) FROM failure_patterns WHERE toolName = :toolName AND resolved = 1")
     suspend fun countResolvedFailures(toolName: String): Int

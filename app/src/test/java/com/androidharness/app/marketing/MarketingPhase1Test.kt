@@ -6,6 +6,7 @@ import com.androidharness.app.marketing.ai.MarketingModelRouter
 import com.androidharness.app.marketing.ai.UnconfiguredMarketingModelRouter
 import com.androidharness.app.marketing.core.CampaignInsight
 import com.androidharness.app.marketing.core.Lead
+import com.androidharness.app.marketing.database.AgentExecution
 import com.androidharness.app.marketing.database.MarketingApproval
 import com.androidharness.app.marketing.database.MarketingCampaign
 import com.androidharness.app.marketing.database.MarketingDiagnosticsEntity
@@ -52,12 +53,14 @@ class FakeMarketingDao : com.androidharness.app.marketing.database.MarketingDao 
     val approvals = mutableListOf<MarketingApproval>()
     val sync = mutableListOf<MarketingSyncQueueItem>()
     val kb = mutableListOf<MarketingKbDoc>()
+    val agentExecutions = mutableListOf<AgentExecution>()
     private var nextLeadId = 1L
     private var nextRecId = 1L
     private var nextReportId = 1L
     private var nextApprovalId = 1L
     private var nextSyncId = 1L
     private var nextKbId = 1L
+    private var nextAgentExecId = 1L
 
     override fun campaignsFlow(includeDemo: Boolean): Flow<List<MarketingCampaign>> =
         flowOf(campaigns.filter { includeDemo || !it.isDemo })
@@ -166,7 +169,8 @@ override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
     override suspend fun deleteKbDoc(rowId: Long) { kb.removeAll { it.rowId == rowId } }
     override suspend fun kbCount() = kb.size
     override suspend fun allKbDocs() = kb.toList()
-
+    override suspend fun allKbDocs() = kb.toList()
+    // Phase 10 additions (from remote main)
     override suspend fun insertToolCallRecord(record: ToolCallRecord): Long = 0L
     override suspend fun getRecentToolCallRecords(limit: Int = 100) = emptyList<ToolCallRecord>()
     override suspend fun insertMarketingDiagnostics(d: MarketingDiagnosticsEntity): Long = 0L
@@ -179,6 +183,14 @@ override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
     override suspend fun updateFailurePattern(rowId: Long, count: Int, lastSeen: Long): Int = 0
     override suspend fun getFailurePatternByErrorCode(errorCode: String, toolName: String): FailurePattern? = null
     override suspend fun getFailurePatternByFingerprint(fingerprint: String): FailurePattern? = null
+    // Phase 2 persistence (from this commit)
+    override suspend fun insertAgentExecution(record: AgentExecution): Long {
+        val id = nextAgentExecId++; agentExecutions += record.copy(rowId = id); return id
+    }
+    override suspend fun getAgentExecution(rowId: Long): AgentExecution? = agentExecutions.firstOrNull { it.rowId == rowId }
+    override fun getAgentExecutionsFlow(): kotlinx.coroutines.flow.Flow<List<AgentExecution>> =
+        kotlinx.coroutines.flow.flowOf(agentExecutions.toList())
+}
 }
 
 class MarketingPhase1Test {
@@ -415,5 +427,139 @@ class MarketingPhase1Test {
         val hits = repo.searchKb("scholarship waiver", 10)
         assertEquals(1, hits.size)
         assertEquals("Scholarship FAQ", hits.first().title)
+    }
+}
+
+/**
+ * Phase 2 verification: Marketing Agent natural-language workflow.
+ * Uses UnconfiguredMarketingModelRouter (no provider) so tool calls resolve
+ * through the router's structured-error path, exercising request -> tool
+ * resolution -> execution -> result -> persistence end-to-end without AI.
+ */
+class MarketingPhase2Test {
+
+    private fun seededRepo(): Pair<FakeMarketingDao, MarketingRepository> {
+        val dao = FakeMarketingDao()
+        val repo = MarketingRepository(dao)
+        // Seed one campaign with metrics so campaign/lead tools have data.
+        dao.campaigns += MarketingCampaign(
+            id = "cmp_test", adAccountId = "act_1", name = "Test Campaign",
+            status = "ACTIVE", dailyBudget = 5000.0, isDemo = false,
+            createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(),
+        )
+        dao.metrics += MarketingMetric(
+            campaignId = "cmp_test", date = "2026-12-10", dateStop = "2026-12-10",
+            impressions = 20000, clicks = 100, spend = 5000.0, conversions = 2,
+            leads = 3, isDemo = false,
+        )
+        dao.leads += MarketingLead(
+            rowId = 1, name = "Hot Lead", phone = "9876543210", email = "hot@example.com",
+            source = "meta_ads", status = "qualified", city = "Delhi",
+            notes = "Asked about scholarship and hostel fees on call today.",
+            campaignId = "cmp_test", isDemo = false,
+            createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(),
+        )
+        return dao to repo
+    }
+
+    @Test
+    fun agentRoutesCampaignPerformanceRequest() = runTest {
+        val (_, repo) = seededRepo()
+        val engine = MarketingAgentEngine(repo, UnconfiguredMarketingModelRouter())
+        val result = engine.runAgent(
+            MarketingAgentEngine.AgentWorkflowRequest("Show me campaign performance for last month")
+        )
+        assertNull(result.error)
+        assertEquals("SUCCESS", result.status)
+        assertTrue(result.summary.isNotEmpty())
+        assertTrue(result.toolsExecutedJson.contains("marketing_campaign_summary"))
+    }
+
+    @Test
+    fun agentRoutesLeadIntelligenceRequest() = runTest {
+        val (_, repo) = seededRepo()
+        val engine = MarketingAgentEngine(repo, UnconfiguredMarketingModelRouter())
+        val result = engine.runAgent(
+            MarketingAgentEngine.AgentWorkflowRequest("Which leads are hot and ready to call?")
+        )
+        assertNull(result.error)
+        assertEquals("SUCCESS", result.status)
+        assertTrue(result.toolsExecutedJson.contains("marketing_run_lead_intelligence"))
+    }
+
+    @Test
+    fun agentRoutesCplAnalysisRequest() = runTest {
+        val (_, repo) = seededRepo()
+        val engine = MarketingAgentEngine(repo, UnconfiguredMarketingModelRouter())
+        val result = engine.runAgent(
+            MarketingAgentEngine.AgentWorkflowRequest("Analyze CPL across campaigns")
+        )
+        assertNull(result.error)
+        assertEquals("SUCCESS", result.status)
+        assertTrue(result.toolsExecutedJson.contains("marketing_run_campaign_analyst"))
+    }
+
+    @Test
+    fun agentRoutesCampaignComparisonRequest() = runTest {
+        val (_, repo) = seededRepo()
+        val engine = MarketingAgentEngine(repo, UnconfiguredMarketingModelRouter())
+        val result = engine.runAgent(
+            MarketingAgentEngine.AgentWorkflowRequest("Compare campaign A vs campaign B performance")
+        )
+        assertNull(result.error)
+        assertEquals("SUCCESS", result.status)
+    }
+
+    @Test
+    fun agentRoutesBudgetUtilizationRequest() = runTest {
+        val (_, repo) = seededRepo()
+        val engine = MarketingAgentEngine(repo, UnconfiguredMarketingModelRouter())
+        val result = engine.runAgent(
+            MarketingAgentEngine.AgentWorkflowRequest("What is my budget utilization this week?")
+        )
+        assertNull(result.error)
+        assertEquals("SUCCESS", result.status)
+    }
+
+    @Test
+    fun agentRoutesReportGenerationRequest() = runTest {
+        val (_, repo) = seededRepo()
+        val engine = MarketingAgentEngine(repo, UnconfiguredMarketingModelRouter())
+        val result = engine.runAgent(
+            MarketingAgentEngine.AgentWorkflowRequest("Generate a weekly marketing report")
+        )
+        assertNull(result.error)
+        assertEquals("SUCCESS", result.status)
+        assertTrue(result.toolsExecutedJson.contains("marketing_generate_report"))
+    }
+
+    @Test
+    fun agentPersistsExecutionHistory() = runTest {
+        val (dao, repo) = seededRepo()
+        val engine = MarketingAgentEngine(repo, UnconfiguredMarketingModelRouter())
+        val result = engine.runAgent(
+            MarketingAgentEngine.AgentWorkflowRequest("Show campaign performance")
+        )
+        val rowId = engine.persistExecution(result)
+        assertTrue(rowId > 0)
+        val persisted = dao.agentExecutions.firstOrNull { it.rowId == rowId }
+        assertNotNull(persisted)
+        assertEquals("Show campaign performance", persisted?.requestText)
+        assertEquals("MARKETING_AGENT", persisted?.agent)
+        assertEquals("SUCCESS", persisted?.status)
+        assertTrue(persisted?.toolsExecutedJson?.contains("marketing_campaign_summary") == true)
+        assertTrue(persisted?.resultSummary?.isNotEmpty() == true)
+    }
+
+    @Test
+    fun agentLoadsHistoryFromRepository() = runTest {
+        val (dao, repo) = seededRepo()
+        val engine = MarketingAgentEngine(repo, UnconfiguredMarketingModelRouter())
+        engine.runAgent(MarketingAgentEngine.AgentWorkflowRequest("Campaign performance"))
+        engine.runAgent(MarketingAgentEngine.AgentWorkflowRequest("Lead intelligence"))
+        val history = repo.agentExecutions().let { f ->
+            var list = emptyList<AgentExecution>(); f.collect { list = it }; list
+        }
+        assertEquals(2, history.size)
     }
 }

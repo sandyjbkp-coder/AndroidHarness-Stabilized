@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.androidharness.app.marketing.agents.AgentRunStatus
 import com.androidharness.app.marketing.agents.MarketingAgentEngine
 import com.androidharness.app.marketing.core.MarketingModule
+import com.androidharness.app.marketing.database.AgentExecution
 import com.androidharness.app.marketing.database.MarketingApproval
 import com.androidharness.app.marketing.database.MarketingCampaign
 import com.androidharness.app.marketing.database.MarketingDemoSeed
@@ -15,6 +16,7 @@ import com.androidharness.app.marketing.database.MarketingRepository
 import com.androidharness.app.marketing.database.MarketingSyncQueueItem
 import com.androidharness.app.marketing.integrations.ConnectorDiagnostic
 import com.androidharness.app.marketing.integrations.ConnectorRegistry
+import com.androidharness.app.marketing.integrations.MetaSyncService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,6 +53,15 @@ data class MarketingUiState(
     val boundAccountId: String? = null,
     val boundPageId: String? = null,
     val boundPageAccountId: String? = null,
+    /** Phase 2: AI agent natural-language execution state and history. */
+    val agentRunning: Boolean = false,
+    val agentResult: String? = null,
+    val agentError: String? = null,
+    val agentExecutions: List<AgentExecution> = emptyList(),
+    /** Phase 3: Meta sync state. */
+    val metaSyncRunning: Boolean = false,
+    val metaSyncResult: String? = null,
+    val metaSyncError: String? = null,
 )
 
 /**
@@ -230,8 +241,107 @@ class MarketingDashboardViewModel(
         engine.runMarketingReporter(_state.value.includeDemo, kind)
     }
 
-    /**
-     * Phase 10.1 one-command launcher. Delegates entirely to
+    /** Phase 2: natural-language agent workflow entry point. */
+    fun runAgent(requestText: String, includeDemo: Boolean = false) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(agentRunning = true, agentResult = null, agentError = null)
+            try {
+                val result = engine.runAgent(
+                    MarketingAgentEngine.AgentWorkflowRequest(requestText = requestText, includeDemo = includeDemo)
+                )
+                // Persist execution history.
+                try { engine.persistExecution(result) } catch (_: Exception) { Unit }
+                _state.value = _state.value.copy(
+                    agentRunning = false,
+                    agentResult = result.summary,
+                    agentError = result.error,
+                )
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(
+                    agentRunning = false,
+                    agentResult = null,
+                    agentError = e.message ?: "Agent execution failed",
+                )
+            } finally {
+                refresh()
+            }
+        }
+    }
+
+    /** Phase 2: load persisted agent execution history for the dashboard history panel. */
+    fun loadAgentExecutions() = busy("Loading agent history…") {
+        viewModelScope.launch {
+            try {
+                val execs = snapshot(repo.agentExecutions(), emptyList())
+                _state.value = _state.value.copy(agentExecutions = execs)
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(error = e.message ?: "Failed to load agent history")
+            }
+        }
+    }
+
+    // ---- Meta sync (Phase 3) ----
+    fun syncMeta() = busy("Syncing Meta campaigns…") {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(metaSyncRunning = true, metaSyncResult = null, metaSyncError = null)
+            try {
+                val svc = MetaSyncService(repo, connectors.meta)
+                val report = svc.syncAll()
+                _state.value = _state.value.copy(
+                    metaSyncRunning = false,
+                    metaSyncResult = report.message,
+                )
+                refresh()
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(
+                    metaSyncRunning = false,
+                    metaSyncError = e.message ?: "Meta sync failed",
+                )
+            }
+        }
+    }
+
+    fun syncMetaForAccount(adAccountId: String) = busy("Syncing Meta campaigns for $adAccountId…") {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(metaSyncRunning = true, metaSyncResult = null, metaSyncError = null)
+            try {
+                val svc = MetaSyncService(repo, connectors.meta)
+                val report = svc.syncAllForAccount(adAccountId)
+                _state.value = _state.value.copy(
+                    metaSyncRunning = false,
+                    metaSyncResult = report.message,
+                )
+                refresh()
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(
+                    metaSyncRunning = false,
+                    metaSyncError = e.message ?: "Meta sync failed",
+                )
+            }
+        }
+    }
+
+    fun syncMetaLeads(pageId: String) = busy("Syncing Meta leads…") {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(metaSyncRunning = true, metaSyncResult = null, metaSyncError = null)
+            try {
+                val svc = MetaSyncService(repo, connectors.meta)
+                val result = svc.syncLeads(pageId)
+                _state.value = _state.value.copy(
+                    metaSyncRunning = false,
+                    metaSyncResult = result,
+                )
+                refresh()
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(
+                    metaSyncRunning = false,
+                    metaSyncError = e.message ?: "Meta leads sync failed",
+                )
+            }
+        }
+    }
+
+    /** Phase 10.1 one-command launcher. Delegates entirely to
      * [com.androidharness.app.marketing.orchestration.CampaignOrchestrator]
      * (same path as the marketing_campaign_launch NL tool) — no duplicated
      * campaign-creation logic here. Result text is stored for display

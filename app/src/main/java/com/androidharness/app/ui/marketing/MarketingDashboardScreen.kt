@@ -453,6 +453,44 @@ private fun CampaignsTab(state: MarketingUiState, vm: MarketingDashboardViewMode
                 Text("Source: ${c.source}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+
+        // ---- Meta sync panel (Phase 3) ----
+        item {
+            Spacer(Modifier.height(16.dp))
+            Text("Meta Ads Sync", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            SectionCard("Meta Account & Sync") {
+                Column {
+                    val metaConn = state.diagnostics.firstOrNull { it.connectorId == "meta" }
+                    Row(verticalAlignment = androidx.compose.foundation.layout.Alignment.CenterVertically) {
+                        Text("Meta: ", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            if (metaConn?.state == ConnectorState.CONNECTED) "CONNECTED" else "NOT CONNECTED",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (metaConn?.state == ConnectorState.CONNECTED)
+                                MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(metaConn?.detail ?: "no credentials", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { vm.syncMeta() },
+                            enabled = !state.metaSyncRunning,
+                        ) { Text(if (state.metaSyncRunning) "Syncing…" else "Sync Meta") }
+                        state.metaSyncResult?.let { result ->
+                            Spacer(Modifier.height(8.dp))
+                            Text("Result: $result", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                        state.metaSyncError?.let { err ->
+                            Spacer(Modifier.height(8.dp))
+                            Text("Error: $err", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -598,7 +636,64 @@ private fun AgentsTab(state: MarketingUiState, vm: MarketingDashboardViewModel) 
         Triple("Lead Intelligence", "Scores every lead 0–100, flags hot leads", { vm.runLeadIntelligence() }),
         Triple("Marketing Reporter", "Persists a weekly markdown report", { vm.generateReport("weekly") }),
     )
+
+    var agentPrompt by remember { mutableStateOf("") }
+
     LazyColumn(Modifier.fillMaxSize().padding(12.dp)) {
+        // ---- AI Agent natural-language interface ----
+        item {
+            SectionCard("AI Agent — Natural Language") {
+                Column {
+                    Text(
+                        "Ask in plain language (campaign performance, lead intelligence, CPL analysis, campaign comparison, budget utilization, report generation).",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = agentPrompt,
+                        onValueChange = { agentPrompt = it },
+                        label = { Text("Ask the marketing agent…") },
+                        singleLine = false,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                if (agentPrompt.isNotBlank()) {
+                                    val p = agentPrompt
+                                    agentPrompt = ""
+                                    vm.runAgent(p, state.includeDemo)
+                                }
+                            },
+                            enabled = state.agentRunning.not() && agentPrompt.isNotBlank(),
+                        ) { Text("Run Agent") }
+                        Button(
+                            onClick = { vm.loadAgentExecutions() },
+                            enabled = state.agentRunning.not(),
+                        ) { Text("Load History") }
+                        if (state.agentRunning) {
+                            CircularProgressIndicator(Modifier.size(20.dp))
+                        }
+                    }
+                    if (state.agentRunning) {
+                        Text("Executing agent workflow…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    state.agentError?.let { err ->
+                        Spacer(Modifier.height(8.dp))
+                        Text("Error: $err", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    state.agentResult?.let { result ->
+                        Spacer(Modifier.height(8.dp))
+                        Text("Result: $result", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
         item {
             Text(
                 "All agents run deterministic rules offline. AI narration activates automatically when a model provider is connected in Settings → Providers.",
@@ -622,6 +717,27 @@ private fun AgentsTab(state: MarketingUiState, vm: MarketingDashboardViewModel) 
             item { Spacer(Modifier.height(12.dp)); Text("Execution log", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
             items(state.agentLog) { s ->
                 Text("• ${s.agent}: ${s.message} (${if (s.ok) "ok" else "failed"})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        // ---- Persisted agent execution history ----
+        if (state.agentExecutions.isNotEmpty()) {
+            item { Spacer(Modifier.height(16.dp)); Text("Previous Agent Reports / History", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
+            items(state.agentExecutions, key = { it.rowId.toString() }) { ex ->
+                SectionCard("Agent Run #${it.rowId}") {
+                    Column {
+                        Text("Request: ${ex.requestText}", style = MaterialTheme.typography.bodySmall)
+                        Text("Agent: ${ex.agent} · Status: ${ex.status} · Recommendations: ${ex.recommendationCount}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Started: ${ex.startedAt}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        ex.toolsExecutedJson?.let { tools ->
+                            Text("Tools: $tools", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        ex.error?.let { err ->
+                            Text("Error: $err", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                        Text("Result: ${ex.resultSummary}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
     }

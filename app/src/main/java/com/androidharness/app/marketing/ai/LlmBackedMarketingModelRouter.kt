@@ -6,7 +6,17 @@ import com.androidharness.app.llm.LlmProvider
 import com.androidharness.app.llm.ProviderConfig
 import com.androidharness.app.llm.RequestOptions
 import com.androidharness.app.llm.StreamEvent
+import com.androidharness.app.tools.ToolContext
+import com.androidharness.app.tools.ToolRegistry
+import com.androidharness.app.tools.ToolResult
+import com.androidharness.app.workspace.WorkspaceFs
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromString
+import kotlinx.serialization.json.encodeToString
+import kotlinx.serialization.json.json
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Real [MarketingModelRouter] over the harness [LlmProvider] stack.
@@ -15,8 +25,14 @@ import kotlinx.coroutines.flow.first
  * once a provider is configured in Settings: marketing agents then gain AI
  * narration/analysis on top of their deterministic rules. Until a provider
  * answers, calls fail loudly (provider errors propagate) — nothing fakes
- * inference. Tool calls still never execute here; [executeToolCall] only
- * records the request routing decided by rules, matching the Phase-0 seam.
+ * inference.
+ *
+ * Tool execution (Phase 2): [executeToolCall] resolves [request.toolName]
+ * against the injected [toolRegistry] and executes the matching registered
+ * Tool (all [com.androidharness.app.marketing.tools.marketingTools] are
+ * registered there by AppContainer). Results/errors are returned as
+ * structured ToolCallResponse JSON. Unknown tools and invalid arguments
+ * produce structured errors, never silent failures.
  *
  * The provider/apiKey/model triple is resolved lazily per call via
  * [providerResolver] so settings changes take effect without rebuilding the
@@ -24,6 +40,8 @@ import kotlinx.coroutines.flow.first
  */
 class LlmBackedMarketingModelRouter(
     private val providerResolver: suspend () -> Triple<LlmProvider, ProviderConfig, String>?,
+    private val toolRegistry: ToolRegistry? = null,
+    private val workspace: WorkspaceFs? = null,
 ) : MarketingModelRouter {
 
     private val _attemptedToolCalls = mutableListOf<MarketingModelRouter.ToolCallRequest>()
@@ -84,13 +102,71 @@ class LlmBackedMarketingModelRouter(
 
     override suspend fun executeToolCall(request: MarketingModelRouter.ToolCallRequest): MarketingModelRouter.ToolCallResponse {
         _attemptedToolCalls += request
-        // Routing seam only: real execution stays in ToolRegistry via the
-        // chat agent loop. Report the decision honestly.
-        return MarketingModelRouter.ToolCallResponse(
+
+        val registry = toolRegistry ?: return MarketingModelRouter.ToolCallResponse(
             toolName = request.toolName,
-            resultJson = "{\"ok\":false,\"error\":\"tool-calling routed via harness chat loop; direct execution not available from marketing router\"}",
+            resultJson = "{\"ok\":false,\"error\":\"marketing router has no ToolRegistry wired\"}",
             providerId = "marketing-router",
         )
+
+        val tool = registry.get(request.toolName) ?: return MarketingModelRouter.ToolCallResponse(
+            toolName = request.toolName,
+            resultJson = buildJsonObject {
+                put("ok", false)
+                put("error", "unknown tool: ${request.toolName}")
+            }.toString(),
+            providerId = "marketing-router",
+        )
+
+        // Parse and validate arguments; invalid JSON is a structured error.
+        val args = try {
+            Json.decodeFromString<JsonObject>(request.argumentsJson)
+        } catch (e: Exception) {
+            return MarketingModelRouter.ToolCallResponse(
+                toolName = request.toolName,
+                resultJson = buildJsonObject {
+                    put("ok", false)
+                    put("error", "invalid arguments JSON: ${e.message}")
+                }.toString(),
+                providerId = "marketing-router",
+            )
+        }
+
+        val ctx = ToolContext(
+            workspace = workspace ?: throw IllegalStateException("marketing router has no WorkspaceFs"),
+            sandboxOff = false,
+            sessionId = "marketing-agent",
+        )
+
+        val started = System.currentTimeMillis()
+        val result = try {
+            tool.execute(args, ctx)
+        } catch (e: Exception) {
+            ToolResult(false, "tool execution failed: ${e.message}")
+        }
+        val durationMs = System.currentTimeMillis() - started
+
+        // Redact potential secrets before echoing back to the model.
+        val sanitized = if (result.ok) result.output else redactSecrets(result.output)
+        return MarketingModelRouter.ToolCallResponse(
+            toolName = request.toolName,
+            resultJson = buildJsonObject {
+                put("ok", result.ok)
+                put("output", sanitized)
+                put("durationMs", durationMs)
+            }.toString(),
+            providerId = "marketing-router",
+        )
+    }
+
+    /** Strip any credential-looking tokens from tool output so they never reach the model/logs. */
+    private fun redactSecrets(text: String): String = buildString {
+        var out = text
+        val secrets = setOf("api_key", "apikey", "apiKey", "access_token", "secret", "password", "Bearer")
+        secrets.forEach { key ->
+            out = out.replace(Regex("(?i)($key\\s*[:=]\\s*)[^\\s,}{]+"), "${key}=[REDACTED]")
+        }
+        append(out)
     }
 
     override fun supports(capability: MarketingModelRouter.Capability): Boolean =

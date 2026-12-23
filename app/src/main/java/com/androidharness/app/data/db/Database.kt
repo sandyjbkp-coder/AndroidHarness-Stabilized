@@ -402,18 +402,6 @@ interface HarnessDao {
         com.androidharness.app.marketing.database.MarketingRecommendation::class,
         com.androidharness.app.marketing.database.MarketingReport::class,
         com.androidharness.app.marketing.database.MarketingApproval::class,
-        com.androidharness.app.marketing.database.MarketingSyncQueueItem::class,
-        com.androidharness.app.marketing.database.MarketingKbDoc::class,
-        com.androidharness.app.marketing.database.ToolCallRecord::class,
-        com.androidharness.app.marketing.database.FailurePattern::class,
-        com.androidharness.app.marketing.database.CorrectiveAction::class,
-        com.androidharness.app.marketing.database.ToolExecutionStat::class,
-        com.androidharness.app.marketing.database.MarketingDiagnosticsEntity::class,
-        com.androidharness.app.marketing.database.MarketingAgentRun::class,
-    ],
-    version = 21,
-    exportSchema = false,
-)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): HarnessDao
     abstract fun marketingDao(): com.androidharness.app.marketing.database.MarketingDao
@@ -565,6 +553,33 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_tool_execution_stats_toolName` ON `tool_execution_stats` (`toolName`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_tool_execution_stats_date` ON `tool_execution_stats` (`date`)")
+            }
+        }
+
+        /** v20 -> v21: persistent agent execution history (Phase 2). */
+        val MIGRATION_20_21 = object : androidx.room.migration.Migration(20, 21) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `agent_executions` (
+                      `rowId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                      `agent` TEXT NOT NULL,
+                      `requestText` TEXT NOT NULL,
+                      `toolsExecutedJson` TEXT NOT NULL DEFAULT '[]',
+                      `resultSummary` TEXT NOT NULL DEFAULT '',
+                      `error` TEXT,
+                      `recommendationCount` INTEGER NOT NULL DEFAULT 0,
+                      `status` TEXT NOT NULL DEFAULT 'SUCCESS',
+                      `startedAt` INTEGER NOT NULL,
+                      `completedAt` INTEGER,
+                      `isDemo` INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_agent_executions_agent` ON `agent_executions` (`agent`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_agent_executions_status` ON `agent_executions` (`status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_agent_executions_createdAt` ON `agent_executions` (`startedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_agent_executions_isDemo` ON `agent_executions` (`isDemo`)")
             }
         }
 

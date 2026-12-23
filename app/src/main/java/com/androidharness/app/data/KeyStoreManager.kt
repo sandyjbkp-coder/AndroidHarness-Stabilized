@@ -138,6 +138,17 @@ open class KeyStoreManager(context: Context) {
     fun putMetaPageAccessToken(token: String) { prefs.edit().putString(KEY_META_PAGE_ACCESS, token.trim()).apply() }
     fun metaPageAccessToken(): String? = prefs.getString(KEY_META_PAGE_ACCESS, null)?.trim()?.ifBlank { null }
     fun removeMetaPageAccessToken() { prefs.edit().remove(KEY_META_PAGE_ACCESS).apply() }
+
+    // ---- Meta OAuth ----
+    /** Stored OAuth state value (anti-CSRF nonce) for Meta authorization flow. */
+    fun putMetaOAuthState(state: String) { prefs.edit().putString(KEY_META_OAUTH_STATE, state.trim()).apply() }
+    fun metaOAuthState(): String? = prefs.getString(KEY_META_OAUTH_STATE, null)?.trim()?.ifBlank { null }
+    fun removeMetaOAuthState() { prefs.edit().remove(KEY_META_OAUTH_STATE).apply() }
+
+    /** Stored short-lived authorization code returned by Meta redirect. */
+    fun putMetaAuthCode(code: String) { prefs.edit().putString(KEY_META_AUTH_CODE, code.trim()).apply() }
+    fun metaAuthCode(): String? = prefs.getString(KEY_META_AUTH_CODE, null)?.trim()?.ifBlank { null }
+    fun removeMetaAuthCode() { prefs.edit().remove(KEY_META_AUTH_CODE).apply() }
     fun putMetaCapiAccessToken(token: String) { prefs.edit().putString(KEY_META_CAPI_ACCESS, token.trim()).apply() }
     fun metaCapiAccessToken(): String? = prefs.getString(KEY_META_CAPI_ACCESS, null)?.trim()?.ifBlank { null }
     fun putMetaPixelId(id: String) { prefs.edit().putString(KEY_META_PIXEL, id.trim()).apply() }
@@ -209,6 +220,8 @@ open class KeyStoreManager(context: Context) {
         const val KEY_META_PIXEL = "meta_pixel_id"
         const val KEY_META_PAGE = "meta_page_id"
         const val KEY_META_PAGE_ACCOUNT = "meta_page_bound_account"
+        const val KEY_META_OAUTH_STATE = "meta_oauth_state"
+        const val KEY_META_AUTH_CODE = "meta_auth_code"
         const val KEY_GOOGLE_ACCESS = "google_access_token"
         const val KEY_GOOGLE_REFRESH = "google_refresh_token"
         const val KEY_SHEETS_ID = "sheets_spreadsheet_id"

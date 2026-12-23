@@ -69,6 +69,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="${deepLinkScheme}" android:host="${deepLinkHost}" />
             </intent-filter>
+            <!-- Meta Ads OAuth: browser redirects back here after Meta consent. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="androidharness" android:host="meta" />
+            </intent-filter>
             <!-- Share target: text, links, and images shared from other apps
                  land in the chat composer. -->
             <intent-filter>

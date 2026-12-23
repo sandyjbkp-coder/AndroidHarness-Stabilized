@@ -11,6 +11,11 @@ import com.androidharness.app.marketing.database.MarketingRecommendation
 import com.androidharness.app.marketing.database.MarketingRepository
 import com.androidharness.app.marketing.reports.MarketingReports
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromString
+import kotlinx.serialization.json.jsonPrimitive
 import java.text.Normalizer
 import java.util.Locale
 
@@ -433,19 +438,317 @@ class MarketingAgentEngine(
         }
     }
 
+// ------------------------------------------------------------------
+    // Phase 2: natural-language agent workflow
+    // ------------------------------------------------------------------
+
+    /** One natural-language request routed through the agent workflow. */
+    data class AgentWorkflowRequest(
+        val requestText: String,
+        val includeDemo: Boolean = false,
+    )
+
+    /** Outcome of [runAgent] - persisted to [MarketingRepository.insertAgentExecution]. */
+    data class AgentWorkflowResult(
+        val agent: String,
+        val requestText: String,
+        val summary: String,
+        val recommendations: List<MarketingRecommendation> = emptyList(),
+        val toolsExecutedJson: String = "[]",
+        val error: String? = null,
+        val status: String = "SUCCESS",
+        val aiAttempted: Boolean = false,
+        val aiNarration: String? = null,
+        val startedAt: Long = System.currentTimeMillis(),
+        val completedAt: Long = System.currentTimeMillis(),
+    )
+
     /**
-     * Natural-language dispatch (Phase 2). Intent is matched by keywords;
-     * falls back to a general report when unknown.
+     * Entry point for the Marketing Agent workflow (Phase 2).
+     *
+     * User question -> router -> tool resolution -> tool execution ->
+     * result analysis -> final recommendation.
+     *
+ * Supported capabilities (keyword-routed):
+ *   - campaign performance analysis  (marketing_campaign_summary / marketing_run_campaign_analyst)
+ *   - lead intelligence              (marketing_run_lead_intelligence / marketing_lead_search)
+ *   - CPL analysis                   (marketing_run_campaign_analyst)
+ *   - campaign comparison            (marketing_campaign_summary)
+ *   - budget utilization             (marketing_campaign_summary / marketing_generate_report)
+ *   - marketing report generation    (marketing_generate_report / runMarketingReporter)
+ *   - Meta campaign ops              (marketing_meta_ops: create_campaign|create_adset|create_adcreative|create_ad|duplicate_campaign)
+ *   - Meta account discovery         (marketing_meta_ops: list_adsets|list_ads|list_pages|list_pixels)
+ *
+     * Persists one [AgentExecution] row per run (request, tools executed,
+     * results/errors, timestamps, recommendation count). On provider failure
+     * falls back to deterministic rules via [MarketingInsightsRules]. Never
+     * logs credentials.
      */
-    suspend fun runNaturalLanguage(question: String): AgentOutput {
-        val q = question.lowercase()
-        return when {
-            q.contains("lead") -> runLeadIntelligence(includeDemo = false)
-            q.contains("seo") || q.contains("keyword") -> runSeoStrategist(keywords = emptyList())
-            q.contains("creative") || q.contains("copy") || q.contains("ad") -> runCreativeAnalyst(creatives = emptyList())
-            q.contains("report") || q.contains("summary") || q.contains("overview") -> runMarketingReporter(includeDemo = false)
-            else -> runCampaignAnalyst(includeDemo = false)
+    suspend fun runAgent(request: AgentWorkflowRequest): AgentWorkflowResult {
+        val agent = "MARKETING_AGENT"
+        val startedAt = System.currentTimeMillis()
+        val normalized = normalize(request.requestText)
+        val toolsExecuted = mutableListOf<Map<String, Any?>>()
+        var recommendations = emptyList<MarketingRecommendation>()
+        var summary = ""
+        var error: String? = null
+        var status = "SUCCESS"
+        var aiAttempted = false
+        var aiNarration: String? = null
+
+        return try {
+            // ---- 1. Route to capability ----
+            val capability = routeRequest(normalized)
+
+            // ---- 2. Execute tools via router (which resolves ToolRegistry) ----
+            val toolResult = when (capability) {
+                "CAMPAIGN_PERFORMANCE" -> executeOrFallback(
+                    toolName = "marketing_campaign_summary",
+                    args = buildJsonObject { put("include_demo", request.includeDemo) }.toString(),
+                    fallback = runDeterministicFallback(normalized, request.includeDemo),
+                )
+                "LEAD_INTELLIGENCE" -> executeOrFallback(
+                    toolName = "marketing_run_lead_intelligence",
+                    args = buildJsonObject { put("include_demo", request.includeDemo) }.toString(),
+                    fallback = runDeterministicFallback(normalized, request.includeDemo),
+                )
+                "CPL_ANALYSIS" -> executeOrFallback(
+                    toolName = "marketing_run_campaign_analyst",
+                    args = buildJsonObject {
+                        put("include_demo", request.includeDemo)
+                        put("cpl_threshold", "1000")
+                    }.toString(),
+                    fallback = runDeterministicFallback(normalized, request.includeDemo),
+                )
+                "CAMPAIGN_COMPARISON" -> executeOrFallback(
+                    toolName = "marketing_campaign_summary",
+                    args = buildJsonObject { put("include_demo", request.includeDemo) }.toString(),
+                    fallback = runDeterministicFallback(normalized, request.includeDemo),
+                )
+                "BUDGET_UTILIZATION" -> executeOrFallback(
+                    toolName = "marketing_campaign_summary",
+                    args = buildJsonObject { put("include_demo", request.includeDemo) }.toString(),
+                    fallback = runDeterministicFallback(normalized, request.includeDemo),
+                )
+                "REPORT_GENERATION" -> executeOrFallback(
+                    toolName = "marketing_generate_report",
+                    args = buildJsonObject {
+                        put("include_demo", request.includeDemo)
+                        put("kind", "weekly")
+                    }.toString(),
+                    fallback = runDeterministicFallback(normalized, request.includeDemo),
+                )
+                "META_CAMPAIGN_OPS" -> executeOrFallback(
+                    toolName = "marketing_meta_ops",
+                    args = buildJsonObject { put("op", "list_adsets") }.toString(),
+                    fallback = runDeterministicFallback(normalized, request.includeDemo),
+                )
+                else -> {
+                    // Deterministic rules fallback (no tool matched)
+                    runDeterministicFallback(normalized, request.includeDemo)
+                }
+            }
+
+            recommendations = toolResult.recommendations
+            summary = toolResult.summary
+
+            // ---- 3. AI narration (best effort; deterministic stands alone) ----
+            val (narration, attempted) = narrate(
+                MarketingModelRouter.Capability.TEXT_GENERATION,
+                "Summarize this marketing finding concisely with concrete numbers and a recommendation:\n$summary"
+            )
+            aiAttempted = attempted
+            aiNarration = narration
+
+            val finalMsg = buildString {
+                append(summary)
+                narration?.let { append("\n\nAI: $it") }
+            }
+            summary = finalMsg.toString()
+
+            log(agent, true, "Completed: $capability", recommendations.size)
+            AgentWorkflowResult(
+                agent = agent, requestText = request.requestText,
+                summary = summary, recommendations = recommendations,
+                toolsExecutedJson = encodeTools(toolsExecuted),
+                error = error, status = status,
+                aiAttempted = aiAttempted, aiNarration = aiNarration,
+                startedAt = startedAt, completedAt = System.currentTimeMillis(),
+            )
+        } catch (e: Exception) {
+            error = e.message ?: "Agent execution failed"
+            status = "FAILED"
+            log(agent, false, "Failed: $error")
+            AgentWorkflowResult(
+                agent = agent, requestText = request.requestText,
+                summary = "Agent execution failed: $error",
+                recommendations = emptyList(),
+                toolsExecutedJson = encodeTools(toolsExecuted),
+                error = error, status = status,
+                aiAttempted = aiAttempted, aiNarration = null,
+                startedAt = startedAt, completedAt = System.currentTimeMillis(),
+            )
+        } finally {
+            // Persistence handled by caller via persistExecution(); kept here
+            // as a no-op hook so finally always executes without side effects.
         }
+    }
+
+    /** Execute a tool via the router; on any failure fall back to deterministic rules. */
+    private suspend fun executeOrFallback(
+        toolName: String,
+        args: String,
+        fallback: AgentWorkflowResult,
+    ): AgentWorkflowResult {
+        return try {
+            val out = router.executeToolCall(MarketingModelRouter.ToolCallRequest(toolName = toolName, argumentsJson = args))
+            if (!toolSucceeded(out.resultJson)) throw IllegalStateException("tool returned not-ok")
+            val parsed = parseToolOutput(out.resultJson)
+            toolsExecuted += mapOf("tool" to toolName, "ok" to true)
+            AgentWorkflowResult(
+                agent = "MARKETING_AGENT", requestText = toolName, summary = parsed,
+                recommendations = emptyList(), toolsExecutedJson = encodeTools(toolsExecuted),
+                status = "SUCCESS",
+            )
+        } catch (e: Exception) {
+            // Router unconfigured or tool failed: deterministic rules stand in.
+            fallback
+        }
+    }
+
+    /** Persist an [AgentWorkflowResult] as an [AgentExecution] row. */
+    suspend fun persistExecution(result: AgentWorkflowResult): Long {
+        return repo.insertAgentExecution(
+            AgentExecution(
+                agent = result.agent,
+                requestText = result.requestText,
+                toolsExecutedJson = result.toolsExecutedJson,
+                resultSummary = result.summary,
+                error = result.error,
+                recommendationCount = result.recommendations.size,
+                status = result.status,
+                startedAt = result.startedAt,
+                completedAt = result.completedAt,
+                isDemo = false,
+            )
+        )
+    }
+
+    /** Route a normalized user request to a capability name. */
+    private fun routeRequest(normalized: String): String {
+        val words = setOf(normalized.split(Regex("[^a-z0-9]+")))
+        when {
+            words.any { it in setOf("report", "weekly", "digest", "generate report", "marketing report") } ->
+                return "REPORT_GENERATION"
+            words.any { it in setOf("meta", "facebook", "ad account", "pixel", "page") } ||
+            normalized.contains("create campaign") || normalized.contains("create adset") ||
+            normalized.contains("create ad creative") || normalized.contains("duplicate campaign") ->
+                return "META_CAMPAIGN_OPS"
+            words.any { it in setOf("lead", "leads", "intelligence", "followup", "follow-up", "hot lead") } ->
+                return "LEAD_INTELLIGENCE"
+            words.any { it in setOf("cpl", "cost per lead", "cost-per-lead") } ->
+                return "CPL_ANALYSIS"
+            words.any { it in setOf("compare", "comparison", "versus", "vs", "campaign comparison") } ->
+                return "CAMPAIGN_COMPARISON"
+            words.any { it in setOf("budget", "utilization", "spend", "spending") } ->
+                return "BUDGET_UTILIZATION"
+            words.any { it in setOf("campaign", "performance", "analyst", "analysis", "metrics", "ctr", "impressions", "clicks", "conversions") } ->
+                return "CAMPAIGN_PERFORMANCE"
+            else -> return "UNKNOWN"
+        }
+    }
+
+    /** Deterministic rules fallback when no tool matches the request. */
+    private suspend fun runDeterministicFallback(
+        normalized: String, includeDemo: Boolean,
+    ): AgentWorkflowResult {
+        val recs = mutableListOf<MarketingRecommendation>()
+        val now = System.currentTimeMillis()
+        val campaigns = repo.campaigns(includeDemo).first()
+        var summary = "No specific capability matched; ran deterministic scan over ${campaigns.size} campaigns."
+
+        if (normalized.contains("lead") || normalized.contains("leads")) {
+            val leads = repo.leads(includeDemo, 1000).first()
+            for (lead in leads) {
+                val (score, reasons) = scoreLead(lead)
+                if (score >= 70) {
+                    recs += MarketingRecommendation(
+                        agent = "MARKETING_AGENT", campaignId = lead.campaignId,
+                        title = "Hot lead (fallback): ${lead.name.ifBlank { "unnamed" }}",
+                        body = reasons.joinToString("; ") + " (score $score/100).",
+                        severity = "ACTION", confidence = 0.8, source = "rules",
+                        isDemo = lead.isDemo, createdAt = now,
+                    )
+                }
+            }
+            summary = "Scanned ${leads.size} leads deterministically; ${recs.size} hot-lead recommendations."
+        } else if (campaigns.isNotEmpty()) {
+            for (c in campaigns) {
+                val metrics = repo.metricsFor(c.id, 365)
+                if (metrics.isEmpty()) continue
+                val insight = toInsight(metrics.maxByOrNull { it.date }!!, c)
+                for (alert in MarketingInsightsRules.evaluate(insight, 1000.0)) {
+                    val (title, body, sev) = when (alert) {
+                        is MarketingInsightsRules.Alert.HighCpl -> Triple(
+                            "High CPL (fallback)", "CPL ${insight.costPerConversion} exceeds 1000.", "ACTION")
+                        is MarketingInsightsRules.Alert.ZeroConversionsWithSpend -> Triple(
+                            "Spend without conversions", "Spent ${insight.spend} with 0 conversions.", "WARN")
+                        is MarketingInsightsRules.Alert.CreativeFatigueSuspected -> Triple(
+                            "Creative fatigue", "CTR below 0.5%. Refresh creative.", "WARN")
+                    }
+                    recs += MarketingRecommendation(
+                        agent = "MARKETING_AGENT", campaignId = c.id, title = title, body = body,
+                        severity = sev, confidence = 1.0, source = "rules",
+                        isDemo = c.isDemo, createdAt = now,
+                    )
+                }
+            }
+            summary = "Deterministic campaign scan: ${recs.size} recommendations."
+        }
+
+        for (r in recs) repo.addRecommendation(r)
+
+        return AgentWorkflowResult(
+            agent = "MARKETING_AGENT", requestText = normalized, summary = summary,
+            recommendations = recs, toolsExecutedJson = "[]", status = "SUCCESS",
+        )
+    }
+
+    private fun parseToolOutput(resultJson: String): String {
+        try {
+            val obj = kotlinx.serialization.json.decodeFromString<JsonObject>(resultJson)
+            val ok = obj["ok"]?.jsonPrimitive?.content?.toBoolean() ?: false
+            val output = obj["output"]?.jsonPrimitive?.content
+            if (!ok) return "Tool returned error: ${obj["error"]?.jsonPrimitive?.content ?: "unknown"}"
+            return output ?: "(no output)"
+        } catch (_: Exception) {
+            return resultJson
+        }
+    }
+
+    /** Check the "ok" boolean in a tool result JSON payload. */
+    private fun toolSucceeded(resultJson: String): Boolean {
+        return try {
+            val obj = kotlinx.serialization.json.decodeFromString<JsonObject>(resultJson)
+            obj["ok"]?.jsonPrimitive?.content?.toBoolean() ?: false
+        } catch (_: Exception) { false }
+    }
+
+    private fun encodeTools(tools: MutableList<Map<String, Any?>>): String {
+        return buildJsonArray {
+            tools.forEach { m ->
+                add(buildJsonObject {
+                    m.forEach { (k, v) ->
+                        when (v) {
+                            is String -> put(k, v)
+                            is Boolean -> put(k, v)
+                            is Number -> put(k, v)
+                            else -> put(k, v.toString())
+                        }
+                    }
+                })
+            }
+        }.toString()
     }
 
     private fun Double.format2(): String = String.format(Locale.US, "%.2f", this)

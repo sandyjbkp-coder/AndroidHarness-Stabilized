@@ -84,8 +84,13 @@ interface MarketingModelRouter {
 
     /**
      * Ask the provider to perform [request] via the harness tool registry.
-     * Implementations must route through ToolRegistry; in Phase 0 the
-     * default implementation audits the call and then fails.
+     *
+     * In Phase 2 the concrete router resolves [request.toolName] against the
+     * registered harness [com.androidharness.app.tools.Tool] instances (see
+     * [com.androidharness.app.marketing.core.MarketingModule.toolRegistry]) and
+     * executes the matching MarketingTool, returning structured results.
+     * Unsupported tools and invalid arguments return structured errors rather
+     * than throwing silently.
      */
     suspend fun executeToolCall(request: ToolCallRequest): ToolCallResponse
 

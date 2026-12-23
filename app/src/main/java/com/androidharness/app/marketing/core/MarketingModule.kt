@@ -4,6 +4,7 @@ import com.androidharness.app.marketing.agents.MarketingAgentEngine
 import com.androidharness.app.marketing.ai.LlmBackedMarketingModelRouter
 import com.androidharness.app.marketing.ai.MarketingModelRouter
 import com.androidharness.app.marketing.database.MarketingRepository
+import com.androidharness.app.tools.ToolRegistry
 import kotlinx.coroutines.flow.first
 
 /**
@@ -14,12 +15,22 @@ import kotlinx.coroutines.flow.first
  * agents gain AI narration when a provider answers, and fail loudly (with
  * deterministic rules still producing recommendations) when it does not.
  * Provider resolution is lazy per call so Settings changes apply live.
+ *
+ * Tool execution: [toolRegistry] is wired once at AppContainer init. The
+ * marketing router resolves tool names against this registry and executes
+ * registered [com.androidharness.app.tools.Tool] instances — including all
+ * [com.androidharness.app.marketing.tools.marketingTools] tools.
  */
 object MarketingModule {
 
     /** Wired in AppContainer.init via [bindRouter] once Settings/providers exist. */
     @Volatile
     var modelRouter: MarketingModelRouter = com.androidharness.app.marketing.ai.UnconfiguredMarketingModelRouter()
+        private set
+
+    /** Wired once at init; tool names are resolved against this registry by the router. */
+    @Volatile
+    var toolRegistry: ToolRegistry? = null
         private set
 
     /**
@@ -30,18 +41,29 @@ object MarketingModule {
     fun bindRouter(
         settings: com.androidharness.app.data.SettingsRepository,
         providers: com.androidharness.app.data.ProviderRepository,
+        toolRegistry: com.androidharness.app.tools.ToolRegistry? = null,
+        workspace: com.androidharness.app.workspace.WorkspaceFs? = null,
     ) {
-        modelRouter = LlmBackedMarketingModelRouter {
-            val s = settings.settings.first()
-            val providerId = s.activeProviderId ?: com.androidharness.app.llm.HarnessProvider.ID
-            val configs = providers.providers.first()
-            val config = configs.firstOrNull { it.id == providerId }
-                ?: com.androidharness.app.llm.HarnessProvider.config.copy(
-                    model = s.activeModel ?: com.androidharness.app.llm.HarnessProvider.DEFAULT_MODEL,
-                )
-            val apiKey = providers.apiKey(providerId) ?: com.androidharness.app.llm.HarnessProvider.KEYLESS
-            Triple(com.androidharness.app.llm.ProviderFactory.create(config), config, apiKey)
-        }
+        modelRouter = LlmBackedMarketingModelRouter(
+            providerResolver = {
+                val s = settings.settings.first()
+                val providerId = s.activeProviderId ?: com.androidharness.app.llm.HarnessProvider.ID
+                val configs = providers.providers.first()
+                val config = configs.firstOrNull { it.id == providerId }
+                    ?: com.androidharness.app.llm.HarnessProvider.config.copy(
+                        model = s.activeModel ?: com.androidharness.app.llm.HarnessProvider.DEFAULT_MODEL,
+                    )
+                val apiKey = providers.apiKey(providerId) ?: com.androidharness.app.llm.HarnessProvider.KEYLESS
+                Triple(com.androidharness.app.llm.ProviderFactory.create(config), config, apiKey)
+            },
+            toolRegistry = toolRegistry,
+            workspace = workspace,
+        )
+    }
+
+    /** Bind the tool registry used by [executeToolCall] on the marketing router. */
+    fun bindToolRegistry(registry: ToolRegistry) {
+        toolRegistry = registry
     }
 
     /** Feature flag: dashboard entry is shown only while this is true. */

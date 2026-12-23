@@ -76,6 +76,7 @@ class MainActivity : FragmentActivity() {
         // MCP OAuth redirect when this activity is freshly created for it.
         handleSessionIntent(intent)
         handleMcpOAuth(intent)
+        handleMetaOAuth(intent)
         handleShareIntent(intent)
 
         setContent {
@@ -239,6 +240,7 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         handleSessionIntent(intent)
         handleMcpOAuth(intent)
+        handleMetaOAuth(intent)
         handleShareIntent(intent)
     }
 
@@ -260,6 +262,31 @@ class MainActivity : FragmentActivity() {
                 onSuccess = { name -> android.util.Log.i("McpOAuth", "authenticated '$name'") },
                 onFailure = { e -> android.util.Log.w("McpOAuth", "auth failed: ${e.message}") },
             )
+        }
+    }
+
+    /** Completes the Meta Ads OAuth browser round-trip (androidharness://meta/oauth?code=…). */
+    private fun handleMetaOAuth(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme != "androidharness" || data.host != "meta") return
+        val code = data.getQueryParameter("code")
+        val state = data.getQueryParameter("state")
+        if (code.isNullOrBlank() || state.isNullOrBlank()) {
+            android.util.Log.w("MetaOAuth", "Meta OAuth redirect missing code/state")
+            return
+        }
+        kotlinx.coroutines.MainScope().launch {
+            try {
+                val result = container.marketingConnectors.meta.exchangeOAuthCode(
+                    code = code, state = state,
+                    redirectUri = "androidharness://meta/oauth",
+                    appId = container.keys.metaAppId() ?: "",
+                    appSecret = "", // App secret not stored client-side; token exchange uses short-lived token directly
+                )
+                android.util.Log.i("MetaOAuth", "Meta connected: $result")
+            } catch (e: Exception) {
+                android.util.Log.w("MetaOAuth", "Meta OAuth exchange failed: ${e.message}")
+            }
         }
     }
 

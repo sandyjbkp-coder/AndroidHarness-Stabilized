@@ -180,6 +180,16 @@ class AppContainer(val appContext: Context) {
         cavemanSettings = { settings.settings.first().also { cavemanSettings.set(it); disabledSkills.set(it.disabledSkills) } },
         marketingRepo = marketing,
     )
+    // Wire the harness ToolRegistry + workspace into the marketing module so
+    // MarketingModelRouter.executeToolCall can resolve and run registered
+    // MarketingTools (campaign analyst, lead intelligence, report gen, …).
+    com.androidharness.app.marketing.core.MarketingModule.bindRouter(
+        settings = settings,
+        providers = com.androidharness.app.data.ProviderRepository(appContext, keys),
+        toolRegistry = registry,
+        workspace = workspace,
+    )
+    com.androidharness.app.marketing.core.MarketingModule.bindToolRegistry(registry)
     val runManager = com.androidharness.app.agent.RunManager(
         context = appContext,
         engine = engine,

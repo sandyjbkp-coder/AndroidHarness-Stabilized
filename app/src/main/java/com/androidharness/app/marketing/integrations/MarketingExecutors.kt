@@ -91,6 +91,54 @@ class MarketingApprovalExecutor(
                 repo.markApprovalExecuted(approvalId, true, "CRM lead created externalId=$extId")
                 "CRM lead pushed (externalId=$extId)"
             }
+            "CREATE_CAMPAIGN" -> {
+                val name = payload?.get("name")?.jsonPrimitive?.content
+                    ?: throw IllegalArgumentException("CREATE_CAMPAIGN payload missing name")
+                val objective = payload?.get("objective")?.jsonPrimitive?.content ?: "OUTCOME_LEADS"
+                // All Meta creates go through approval first; connector creates PAUSED.
+                val id = registry.meta.createCampaign(targetId, name, objective, paused = true)
+                repo.markApprovalExecuted(approvalId, true, "Meta campaign created id=$id")
+                "Created Meta campaign $id in account $targetId (approval #$approvalId executed, campaign left PAUSED pending review)"
+            }
+            "CREATE_ADSET" -> {
+                val camp = payload?.get("campaign_id")?.jsonPrimitive?.content
+                    ?: throw IllegalArgumentException("CREATE_ADSET payload missing campaign_id")
+                val name = payload?.get("name")?.jsonPrimitive?.content
+                    ?: throw IllegalArgumentException("CREATE_ADSET payload missing name")
+                val budget = payload?.get("dailyBudgetMinor")?.jsonPrimitive?.content?.toLongOrNull() ?: 10000L
+                val targeting = payload?.get("targetingJson")?.jsonPrimitive?.content ?: ""
+                val id = registry.meta.createAdSet(targetId, camp, name, budget, paused = true, targetingJson = targeting)
+                repo.markApprovalExecuted(approvalId, true, "Meta adset created id=$id")
+                "Created Meta ad set $id in account $targetId (approval #$approvalId executed, left PAUSED)"
+            }
+            "CREATE_ADCREATIVE" -> {
+                val name = payload?.get("name")?.jsonPrimitive?.content
+                    ?: throw IllegalArgumentException("CREATE_ADCREATIVE payload missing name")
+                val link = payload?.get("link")?.jsonPrimitive?.content ?: "https://example.com"
+                val message = payload?.get("message")?.jsonPrimitive?.content ?: ""
+                val headline = payload?.get("headline")?.jsonPrimitive?.content ?: name
+                val formId = payload?.get("leadGenFormId")?.jsonPrimitive?.content ?: ""
+                val id = registry.meta.createAdCreative(targetId, name, link, message, headline, formId)
+                repo.markApprovalExecuted(approvalId, true, "Meta ad creative created id=$id")
+                "Created Meta ad creative $id in account $targetId (approval #$approvalId executed)"
+            }
+            "CREATE_AD" -> {
+                val adset = payload?.get("adset_id")?.jsonPrimitive?.content
+                    ?: throw IllegalArgumentException("CREATE_AD payload missing adset_id")
+                val creative = payload?.get("creative_id")?.jsonPrimitive?.content
+                    ?: throw IllegalArgumentException("CREATE_AD payload missing creative_id")
+                val name = payload?.get("name")?.jsonPrimitive?.content ?: "Ad"
+                val id = registry.meta.createAd(targetId, adset, name, creative, paused = true)
+                repo.markApprovalExecuted(approvalId, true, "Meta ad created id=$id")
+                "Created Meta ad $id in account $targetId (approval #$approvalId executed, left PAUSED)"
+            }
+            "DUPLICATE_CAMPAIGN" -> {
+                val cid = payload?.get("campaign_id")?.jsonPrimitive?.content
+                    ?: throw IllegalArgumentException("DUPLICATE_CAMPAIGN payload missing campaign_id")
+                val id = registry.meta.duplicateCampaignLocked(targetId, cid)
+                repo.markApprovalExecuted(approvalId, true, "Meta campaign duplicated id=$id")
+                "Duplicated Meta campaign $id from $cid in account $targetId (approval #$approvalId executed)"
+            }
             else -> throw IllegalArgumentException("Unsupported approval actionType: $actionType")
         }
     }
@@ -100,7 +148,7 @@ class MetaSyncService(
     private val repo: MarketingRepository,
     private val meta: MetaAdsConnector,
 ) {
-    data class SyncReport(val adAccounts: Int, val campaigns: Int, val insights: Int, val message: String)
+    data class SyncReport(val adAccounts: Int, val campaigns: Int, val adSets: Int, val ads: Int, val insights: Int, val message: String)
 
     enum class Preset(val days: Int) { LAST_7_DAYS(7), LAST_30_DAYS(30), LAST_90_DAYS(90) }
 
@@ -112,11 +160,13 @@ class MetaSyncService(
     suspend fun syncAllForAccount(explicitAccount: String?, preset: Preset = Preset.LAST_30_DAYS): SyncReport {
         val diag = meta.diagnose()
         if (diag.state != ConnectorState.CONNECTED) {
-            return SyncReport(0, 0, 0, "Meta not connected: ${diag.detail}")
+            return SyncReport(0, 0, 0, 0, 0, "Meta not connected: ${diag.detail}")
         }
         val locked = AdAccountContext.resolve(explicitAccount, meta.storedAccountId(), meta.storedUseDefault())
         val accounts = listOf(locked).also { AdAccountContext.requireOwned(locked, meta.listAdAccounts(), "sync") }
         var campaigns = 0
+        var adSets = 0
+        var ads = 0
         var insights = 0
         var skipped = 0
         val until = java.time.LocalDate.now().toString()
@@ -139,33 +189,65 @@ class MetaSyncService(
                     )
                 )
                 campaigns++
-            }
-            val rows = runCatching { meta.fetchInsights(account, since, until) }
-                .onFailure { android.util.Log.w("MetaSync", "insights skipped for $account: ${it.message}") }
-                .getOrDefault(emptyList())
-            for (ins in rows) {
-                repo.upsertCampaignByExternal(
-                    com.androidharness.app.marketing.database.MarketingCampaign(
-                        id = "meta-${ins.campaignId}", name = ins.campaignId, adAccountId = account,
-                        externalId = ins.campaignId, isDemo = false, source = "meta",
-                        createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(),
+
+                // ---- Ad Sets under this campaign ----
+                val accountAdSets = runCatching { meta.listAdSets(account) }
+                    .onFailure { android.util.Log.w("MetaSync", "adsets skipped for $account: ${it.message}") }
+                    .getOrDefault(emptyList())
+                for (asId in accountAdSets) {
+                    repo.upsertCampaignByExternal(
+                        com.androidharness.app.marketing.database.MarketingCampaign(
+                            id = "meta-adset-$asId", name = asId, adAccountId = account,
+                            externalId = asId, isDemo = false, source = "meta",
+                            createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(),
+                        )
                     )
-                )
-                repo.upsertMetric(
-                    com.androidharness.app.marketing.database.MarketingMetric(
-                        campaignId = "meta-${ins.campaignId}", date = ins.date,
-                        impressions = ins.impressions, clicks = ins.clicks,
-                        spend = ins.spend, conversions = ins.conversions, revenue = ins.revenue,
-                        leads = ins.leads, reach = ins.reach, ctr = ins.ctr,
-                        cpc = ins.cpc, cpm = ins.cpm, costPerResult = ins.costPerResult,
-                        // Window rows: key by full window [since, until] so they
-                        // can never REPLACE a same-day daily row (observed loss
-                        // of all but the last daily row per campaign).
-                        dateStop = ins.dateStop?.takeIf { it != ins.date } ?: until,
-                        frequency = ins.frequency, adAccountId = account,
+                    adSets++
+
+                    // ---- Ads under this ad set ----
+                    val accountAds = runCatching { meta.listAdsByAdSet(account, asId) }
+                        .onFailure { android.util.Log.w("MetaSync", "ads skipped for adset $asId: ${it.message}") }
+                        .getOrDefault(emptyList())
+                    for (adRow in accountAds) {
+                        val adId = adRow["id"] ?: continue
+                        repo.upsertCampaignByExternal(
+                            com.androidharness.app.marketing.database.MarketingCampaign(
+                                id = "meta-ad-$adId", name = adRow["name"] ?: adId, adAccountId = account,
+                                externalId = adId, isDemo = false, source = "meta",
+                                createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(),
+                            )
+                        )
+                        ads++
+                    }
+                }
+
+                val rows = runCatching { meta.fetchInsights(account, since, until) }
+                    .onFailure { android.util.Log.w("MetaSync", "insights skipped for $account: ${it.message}") }
+                    .getOrDefault(emptyList())
+                for (ins in rows) {
+                    repo.upsertCampaignByExternal(
+                        com.androidharness.app.marketing.database.MarketingCampaign(
+                            id = "meta-${ins.campaignId}", name = ins.campaignId, adAccountId = account,
+                            externalId = ins.campaignId, isDemo = false, source = "meta",
+                            createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(),
+                        )
                     )
-                )
-                insights++
+                    repo.upsertMetric(
+                        com.androidharness.app.marketing.database.MarketingMetric(
+                            campaignId = "meta-${ins.campaignId}", date = ins.date,
+                            impressions = ins.impressions, clicks = ins.clicks,
+                            spend = ins.spend, conversions = ins.conversions, revenue = ins.revenue,
+                            leads = ins.leads, reach = ins.reach, ctr = ins.ctr,
+                            cpc = ins.cpc, cpm = ins.cpm, costPerResult = ins.costPerResult,
+                            // Window rows: key by full window [since, until] so they
+                            // can never REPLACE a same-day daily row (observed loss
+                            // of all but the last daily row per campaign).
+                            dateStop = ins.dateStop?.takeIf { it != ins.date } ?: until,
+                            frequency = ins.frequency, adAccountId = account,
+                        )
+                    )
+                    insights++
+                }
             }
             // Phase 8.1: daily rows last (historical; distinct keys from window rows).
             // later window syncs because date keys differ per day).
@@ -200,8 +282,8 @@ class MetaSyncService(
             }
             insights += dailyPersisted
         }
-        return SyncReport(accounts.size, campaigns, insights,
-            "Synced account $locked (${accounts.size} ad accounts checked), $campaigns campaigns, $insights insight rows (${preset.name.lowercase().replace('_',' ')})" +
+        return SyncReport(accounts.size, campaigns, adSets, ads, insights,
+            "Synced account $locked (${accounts.size} ad accounts checked), $campaigns campaigns, $adSets ad sets, $ads ads, $insights insight rows (${preset.name.lowercase().replace('_',' ')})" +
                 if (skipped > 0) "; $skipped account(s) skipped (no ads permission)" else "")
     }
 

@@ -222,6 +222,86 @@ class MetaAdsConnector(
         keys.metaAccessToken()?.takeIf { it.isNotBlank() }
             ?: throw ConnectorNotConnectedException(id, "no access token stored")
 
+    // ---- Meta Ads OAuth (Phase 3) ----
+    /**
+     * Builds the Meta OAuth authorization URL for the app to open in a
+     * browser. The user grants permissions and Meta redirects back to the
+     * app's redirect URI with a `code`. The app then calls [exchangeOAuthCode].
+     * Never fabricates tokens — the URL only initiates the user's consent.
+     */
+    fun metaOAuthUrl(redirectUri: String, appId: String, scopes: List<String> = metaDefaultScopes()): String {
+        val state = java.util.UUID.randomUUID().toString()
+        keys.putMetaOAuthState(state)
+        val scope = scopes.joinToString(",")
+        return "https://www.facebook.com/v21.0/dialog/oauth?" +
+            "client_id=$appId&" +
+            "redirect_uri=$redirectUri&" +
+            "state=$state&" +
+            "scope=$scope&" +
+            "response_type=code"
+    }
+
+    /** Default read + campaign-management scopes for the Meta Marketing API. */
+    fun metaDefaultScopes(): List<String> =
+        listOf("ads_read", "ads_management", "pages_read_engagement", "pages_manage_ads")
+
+    /**
+     * Exchanges the short-lived authorization code returned by Meta's OAuth
+     * redirect for an access token, storing it via KeyStoreManager.
+     * Verifies the anti-CSRF [state] before exchanging. Returns the stored
+     * token length fingerprint (never the token itself).
+     *
+     * Requires [appSecret] for the server-side code→token exchange. If no
+     * secret is configured client-side, the caller can instead paste a
+     * previously-obtained access token through CredentialImport.
+     */
+    suspend fun exchangeOAuthCode(code: String, state: String, redirectUri: String, appId: String, appSecret: String): String {
+        val storedState = keys.metaOAuthState()
+        if (storedState.isNullOrBlank() || storedState != state) {
+            keys.removeMetaOAuthState()
+            throw IllegalStateException("OAuth state mismatch — possible CSRF. Restart the connection flow.")
+        }
+        keys.removeMetaOAuthState()
+
+        if (appSecret.isBlank()) {
+            throw IllegalStateException("Meta App Secret required to exchange authorization code. Store it via Settings → Marketing, or paste an access token directly via Credential Import.")
+        }
+
+        val tokenResp = http.getJson(
+            "https://graph.facebook.com/v21.0/oauth/access_token?" +
+                "client_id=$appId&" +
+                "redirect_uri=$redirectUri&" +
+                "client_secret=$appSecret&" +
+                "code=$code"
+        )
+        val shortLived = tokenResp["access_token"]?.jsonPrimitive?.content
+            ?: throw IllegalStateException("Meta OAuth token exchange failed: no access_token in response")
+        // Exchange short-lived token for long-lived token
+        val longResp = http.getJson(
+            "https://graph.facebook.com/v21.0/oauth/access_token?" +
+                "grant_type=fb_exchange_token&" +
+                "client_id=$appId&" +
+                "client_secret=$appSecret&" +
+                "fb_exchange_token=$shortLived"
+        )
+        val longLived = longResp["access_token"]?.jsonPrimitive?.content ?: shortLived
+        val expiresIn = longResp["expires_in"]?.jsonPrimitive?.content?.toLongOrNull()
+
+        keys.putMetaAccessToken(longLived)
+        keys.putMetaAppId(appId)
+        keys.removeMetaAuthCode()
+        return "Meta connected: token stored (expires_in=$expiresIn s)"
+    }
+
+    /** Revoke/disconnect Meta credentials. */
+    fun disconnectMeta() {
+        keys.removeMetaAccessToken()
+        keys.removeMetaAppId()
+        keys.removeMetaPageAccessToken()
+        keys.removeMetaOAuthState()
+        keys.removeMetaAuthCode()
+    }
+
     /** Strict account lock: explicit arg > stored; missing/invalid fails closed. */
     private fun lockAccount(explicit: String?): String =
         AdAccountContext.resolve(explicit, AdAccountContext.stored(keys), keys.useSavedDefaultAccount())
@@ -1125,6 +1205,6 @@ override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
     // ---- marketing agent runs ----
     override suspend fun insertAgentRun(r: com.androidharness.app.marketing.database.MarketingAgentRun): Long = 0L
     override suspend fun updateAgentRun(r: com.androidharness.app.marketing.database.MarketingAgentRun) {}
-    override fun agentRunsFlow(limit: Int = 50): kotlinx.coroutines.flow.Flow<List<com.androidharness.app.marketing.database.MarketingAgentRun>> = kotlinx.coroutines.flow.flowOf(emptyList())
+    override fun agentRunsFlow(limit: Int): kotlinx.coroutines.flow.Flow<List<com.androidharness.app.marketing.database.MarketingAgentRun>> = kotlinx.coroutines.flow.flowOf(emptyList())
     override suspend fun agentRun(runId: Long): com.androidharness.app.marketing.database.MarketingAgentRun? = null
 }

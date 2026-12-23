@@ -276,7 +276,7 @@ class MarketingRepository(private val dao: MarketingDao) {
     suspend fun insertToolCallRecord(record: ToolCallRecord): Long = dao.insertToolCallRecord(record)
     suspend fun insertToolExecutionStat(stat: ToolExecutionStat): Long = dao.insertToolExecutionStat(stat)
 
-    // ---- agent runs ----
+    // ---- agent runs (Phase 10.2) ----
     suspend fun startAgentRun(query: String, selectedAgent: String): Long =
         dao.insertAgentRun(MarketingAgentRun(userQuery = query, selectedAgent = selectedAgent))
 
@@ -302,4 +302,11 @@ class MarketingRepository(private val dao: MarketingDao) {
     }
 
     fun agentRuns(limit: Int = 50): Flow<List<MarketingAgentRun>> = dao.agentRunsFlow(limit)
+
+    // ---- agent execution history (Phase 2) ----
+    fun agentExecutions(): Flow<List<AgentExecution>> =
+        dao.getAgentExecutionsFlow()
+
+    suspend fun insertAgentExecution(record: AgentExecution): Long = dao.insertAgentExecution(record)
+    suspend fun getAgentExecution(rowId: Long): AgentExecution? = dao.getAgentExecution(rowId)
 }
