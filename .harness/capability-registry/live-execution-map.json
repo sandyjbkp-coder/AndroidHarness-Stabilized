@@ -1,0 +1,56 @@
+{
+  "version": "1.1-reconciled",
+  "generated_at": "2026-09-03",
+  "package": "com.androidharness.app.ci.debug",
+  "registry_location": ".harness/capability-registry/",
+  "description": "Live execution map — tracks active and recent capability executions",
+  "execution_flow": {
+    "steps": [
+      "NLU / Intent Detection",
+      "Planner",
+      "Capability Registry Lookup",
+      "Capability Selection",
+      "Dependency Validation",
+      "Permission Validation",
+      "Orchestrator",
+      "Execution Engine",
+      "Output Verification",
+      "Memory Update",
+      "User Response"
+    ]
+  },
+  "active_executions": {},
+  "recent_executions": [],
+  "capability_endpoints": {
+    "list_capabilities": "registry_lookup.list_capabilities",
+    "get_capability": "registry_lookup.get_capability",
+    "search_capabilities": "registry_lookup.search_capabilities",
+    "resolve_capability": "registry_lookup.resolve_capability",
+    "check_capability_dependencies": "registry_lookup.check_capability_dependencies",
+    "check_capability_permissions": "registry_lookup.check_capability_permissions",
+    "invoke_capability": "orchestrator.run (via registry selection)",
+    "get_execution_status": "registry_lookup.get_execution_status",
+    "refresh_capability_status": "registry_lookup.refresh_capability_status"
+  },
+  "supported_categories": [
+    "HARNESS_TOOL",
+    "PYTHON_AGENT",
+    "SKILL",
+    "MODEL_PROVIDER",
+    "SHELL_EXECUTOR",
+    "FILE_OPERATION",
+    "PROJECT_OPERATION",
+    "MARKETING_INTEGRATION"
+  ],
+  "security_rules": [
+    "No mandatory root",
+    "No privilege escalation",
+    "No SELinux bypass",
+    "No execution of untrusted skills",
+    "No automatic dependency installation",
+    "No automatic external account connections",
+    "No secret exposure",
+    "No destructive file operations without explicit approval",
+    "Preserve Android app sandbox"
+  ]
+}
