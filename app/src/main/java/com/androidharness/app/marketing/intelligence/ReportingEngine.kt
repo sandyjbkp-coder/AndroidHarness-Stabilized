@@ -200,7 +200,7 @@ class ReportingEngine(
         val roomRowId = repo.addReport(
             kind = type.name.lowercase(),
             title = title,
-            bodyMarkdown = md,
+            body = md,
             includeDemo = false,
             isDemo = false,
         )

@@ -100,6 +100,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.okhttp.sse)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.jsch)
     implementation(libs.coroutines.android)
     implementation(libs.commons.compress)
     implementation(libs.xz)
