@@ -110,6 +110,15 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Verify downloaded APKs
+        run: |
+          echo "APK path: app/build/outputs/apk/ci/debug/app-ci-debug.apk"
+          ls -la app/build/outputs/apk/ci/debug/ 2>&1 || echo "APK dir missing"
+          echo "Test APK path: app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk"
+          ls -la app/build/outputs/apk/androidTest/ci/debug/ 2>&1 || echo "Test APK dir missing"
+          test -f app/build/outputs/apk/ci/debug/app-ci-debug.apk || { echo "ERROR: main APK not found"; exit 1; }
+          test -f app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk || { echo "ERROR: test APK not found"; exit 1; }
+
       - name: Enable KVM
         run: |
           echo 'KVM' | sudo tee /dev/kvm 2>/dev/null || true
@@ -130,7 +139,6 @@ jobs:
             echo "APK: $(ls -la "$APK_PATH" 2>/dev/null || echo MISSING)"
             echo "TEST APK: $(ls -la "$TEST_APK_PATH" 2>/dev/null || echo MISSING)"
             adb wait-for-device
-            timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 2; done'
             adb install -r "$APK_PATH"
             adb install -r "$TEST_APK_PATH"
             timeout 600 adb shell am instrument -w -r \
