@@ -1,0 +1,2318 @@
+{
+  "version": "1.1-reconciled",
+  "generated_at": "2026-12-22T18:39:27.337966Z",
+  "package": "com.androidharness.app.ci.debug",
+  "registry_location": ".harness/capability-registry/",
+  "capabilities": [
+    {
+      "capability_id": "HARNESS_TOOL_SHELL_EXECUTION",
+      "name": "Shell Execution Tool",
+      "description": "Execute shell commands via app-level shell execution bridge",
+      "category": "HARNESS_TOOL",
+      "source_module": "shell_execution_bridge",
+      "entry_point": "shell",
+      "input_schema": {
+        "command": {
+          "type": "string",
+          "required": true
+        },
+        "requires_root": {
+          "type": "boolean",
+          "required": false,
+          "default": false
+        },
+        "timeout": {
+          "type": "integer",
+          "required": false,
+          "default": 30
+        }
+      },
+      "output_schema": {
+        "exit_code": {
+          "type": "integer"
+        },
+        "stdout": {
+          "type": "string"
+        },
+        "stderr": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "type": "integer"
+        }
+      },
+      "required_permissions": [
+        "INTERNET",
+        "ACCESS_NETWORK_STATE"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "linker64_wrapper",
+        "python3.14"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "tool-inventory.json",
+      "record_hash": "88fb0309e6fee5d4"
+    },
+    {
+      "capability_id": "HARNESS_TOOL_BROWSER_AUTOMATION",
+      "name": "Browser Automation Tool",
+      "description": "Drive in-app WebView for navigation, clicks, typing, scrolling, DOM inspection",
+      "category": "HARNESS_TOOL",
+      "source_module": "browser_automation",
+      "entry_point": "browser_automation_bridge",
+      "input_schema": {
+        "url": {
+          "type": "string",
+          "required": true
+        },
+        "action": {
+          "type": "string",
+          "required": true
+        },
+        "selector": {
+          "type": "string",
+          "required": false
+        },
+        "text": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "url": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "text_excerpt": {
+          "type": "string"
+        },
+        "interactive_elements": {
+          "type": "array"
+        },
+        "screenshot_path": {
+          "type": "string"
+        }
+      },
+      "required_permissions": [
+        "INTERNET",
+        "ACCESS_NETWORK_STATE"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "browser_automation_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "tool-inventory.json",
+      "record_hash": "acea20922b63d809"
+    },
+    {
+      "capability_id": "HARNESS_TOOL_FILE_OPERATIONS",
+      "name": "File Operation Tool",
+      "description": "Read and write files within app-private workspace",
+      "category": "HARNESS_TOOL",
+      "source_module": "file_operation",
+      "entry_point": "file_operation_bridge",
+      "input_schema": {
+        "operation": {
+          "type": "string",
+          "required": true
+        },
+        "path": {
+          "type": "string",
+          "required": true
+        },
+        "content": {
+          "type": "string",
+          "required": false
+        },
+        "overwrite": {
+          "type": "boolean",
+          "required": false,
+          "default": false
+        }
+      },
+      "output_schema": {
+        "success": {
+          "type": "boolean"
+        },
+        "file_path": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required_permissions": [
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "file_operation_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "tool-inventory.json",
+      "record_hash": "c662d19697ff090a"
+    },
+    {
+      "capability_id": "HARNESS_TOOL_HTTP_NETWORK",
+      "name": "HTTP/Network Operation Tool",
+      "description": "Send HTTP requests to public addresses only",
+      "category": "HARNESS_TOOL",
+      "source_module": "http_network",
+      "entry_point": "http_request_bridge",
+      "input_schema": {
+        "method": {
+          "type": "string",
+          "required": true
+        },
+        "url": {
+          "type": "string",
+          "required": true
+        },
+        "headers": {
+          "type": "object",
+          "required": false
+        },
+        "body": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "status": {
+          "type": "integer"
+        },
+        "headers": {
+          "type": "object"
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "required_permissions": [
+        "INTERNET",
+        "ACCESS_NETWORK_STATE"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "http_network_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "tool-inventory.json",
+      "record_hash": "4205149e12629bb3"
+    },
+    {
+      "capability_id": "HARNESS_TOOL_GIT_OPERATIONS",
+      "name": "Git Operation Tool",
+      "description": "Git status, branch, commit, push, pull operations",
+      "category": "HARNESS_TOOL",
+      "source_module": "git_operations",
+      "entry_point": "git_bridge",
+      "input_schema": {
+        "operation": {
+          "type": "string",
+          "required": true
+        },
+        "message": {
+          "type": "string",
+          "required": false
+        },
+        "branch": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "success": {
+          "type": "boolean"
+        },
+        "output": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required_permissions": [
+        "INTERNET"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "git_binary"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "tool-inventory.json",
+      "record_hash": "58f63b52974bed08"
+    },
+    {
+      "capability_id": "HARNESS_TOOL_DEVICE_INFORMATION",
+      "name": "Device Information Tool",
+      "description": "Query device properties via getprop, uname, and environment introspection",
+      "category": "HARNESS_TOOL",
+      "source_module": "device_info",
+      "entry_point": "device_info_bridge",
+      "input_schema": {
+        "property": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "properties": {
+          "type": "object"
+        },
+        "android_version": {
+          "type": "string"
+        },
+        "api_level": {
+          "type": "integer"
+        },
+        "selinux_context": {
+          "type": "string"
+        }
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "getprop_binary"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "tool-inventory.json",
+      "record_hash": "6b57eaa480ca6cb0"
+    },
+    {
+      "capability_id": "HARNESS_TOOL_ANDROID_AUTOMATION",
+      "name": "Android Automation Tool",
+      "description": "Android device automation via am, pm, cmd, screencap, input",
+      "category": "HARNESS_TOOL",
+      "source_module": "android_automation",
+      "entry_point": "android_automation_bridge",
+      "input_schema": {
+        "command": {
+          "type": "string",
+          "required": true
+        },
+        "args": {
+          "type": "array",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "exit_code": {
+          "type": "integer"
+        },
+        "stdout": {
+          "type": "string"
+        },
+        "stderr": {
+          "type": "string"
+        }
+      },
+      "required_permissions": [
+        "INTERNET"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "am_binary",
+        "pm_binary"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "PARTIAL",
+      "verification_status": "PARTIAL",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "tool-inventory.json",
+      "record_hash": "cc1a8b50da9fbd92"
+    },
+    {
+      "capability_id": "HARNESS_TOOL_MEMORY_OPERATIONS",
+      "name": "Memory Operation Tool",
+      "description": "Read and write agent memory through memory engine",
+      "category": "HARNESS_TOOL",
+      "source_module": "memory_engine",
+      "entry_point": "memory_operation_bridge",
+      "input_schema": {
+        "operation": {
+          "type": "string",
+          "required": true
+        },
+        "key": {
+          "type": "string",
+          "required": true
+        },
+        "value": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "success": {
+          "type": "boolean"
+        },
+        "value": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "memory_engine"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "tool-inventory.json",
+      "record_hash": "798dc154f9dc9da3"
+    },
+    {
+      "capability_id": "HARNESS_TOOL_APK_ANALYSIS",
+      "name": "APK/File Analysis Tool",
+      "description": "APK inventory, manifest parsing, component extraction",
+      "category": "HARNESS_TOOL",
+      "source_module": "apk_analysis",
+      "entry_point": "apk_analysis_bridge",
+      "input_schema": {
+        "apk_path": {
+          "type": "string",
+          "required": true
+        },
+        "analysis_type": {
+          "type": "string",
+          "required": false,
+          "default": "inventory"
+        }
+      },
+      "output_schema": {
+        "package_info": {
+          "type": "object"
+        },
+        "permissions": {
+          "type": "array"
+        },
+        "components": {
+          "type": "array"
+        },
+        "assets": {
+          "type": "array"
+        }
+      },
+      "required_permissions": [
+        "READ_EXTERNAL_STORAGE"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "apk_analysis_engine"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "tool-inventory.json",
+      "record_hash": "08751a876393a122"
+    },
+    {
+      "capability_id": "HARNESS_TOOL_MARKETING_OPERATIONS",
+      "name": "Marketing Operation Tool",
+      "description": "Marketing intelligence dashboard operations",
+      "category": "HARNESS_TOOL",
+      "source_module": "marketing_operations",
+      "entry_point": "marketing_operation_bridge",
+      "input_schema": {
+        "operation": {
+          "type": "string",
+          "required": true
+        },
+        "campaign_id": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "success": {
+          "type": "boolean"
+        },
+        "data": {
+          "type": "object"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required_permissions": [
+        "INTERNET"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "marketing_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "tool-inventory.json",
+      "record_hash": "b0fba3621c5f703f"
+    },
+    {
+      "capability_id": "PYTHON_AGENT_BRIDGE_MODULE",
+      "name": "AndroidHarness Agent Bridge",
+      "description": "JSONL stdio communication layer that exposes Python Agent modules to the Kotlin application",
+      "category": "PYTHON_AGENT",
+      "source_module": "bridge",
+      "entry_point": "bridge_execution",
+      "input_schema": {
+        "operation": {
+          "type": "string",
+          "required": true
+        },
+        "argv": {
+          "type": "array",
+          "required": false
+        },
+        "requires_root": {
+          "type": "boolean",
+          "required": false
+        },
+        "timeout": {
+          "type": "integer",
+          "required": false,
+          "default": 30
+        }
+      },
+      "output_schema": {
+        "ok": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string"
+        },
+        "data": {
+          "type": "dict"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "jsonl_protocol",
+        "python3.14"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "agent-inventory.json",
+      "record_hash": "e979c99254fb0cc7"
+    },
+    {
+      "capability_id": "PYTHON_AGENT_ORCHESTRATOR",
+      "name": "Python Agent Orchestrator",
+      "description": "Drives the Agent lifecycle for a single task through structured workflow steps",
+      "category": "PYTHON_AGENT",
+      "source_module": "orchestrator",
+      "entry_point": "orchestrator_execution",
+      "input_schema": {
+        "agent_root": {
+          "type": "string",
+          "required": true
+        },
+        "task": {
+          "type": "string",
+          "required": true
+        },
+        "approval_callback": {
+          "type": "dict",
+          "required": false
+        },
+        "root_authorized": {
+          "type": "boolean",
+          "required": false,
+          "default": false
+        },
+        "dry_run": {
+          "type": "boolean",
+          "required": false,
+          "default": false
+        }
+      },
+      "output_schema": {
+        "status_report": {
+          "type": "object"
+        },
+        "final_report": {
+          "type": "object"
+        },
+        "execution_results": {
+          "type": "array"
+        },
+        "memory_update": {
+          "type": "object"
+        }
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "environment_manager",
+        "execution_engine",
+        "failure_guard",
+        "command_guard",
+        "retrieval_guard",
+        "memory_engine"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "agent-inventory.json",
+      "record_hash": "db409c9bb0d66584"
+    },
+    {
+      "capability_id": "PYTHON_AGENT_EXECUTION_ENGINE",
+      "name": "Python Execution Engine",
+      "description": "Executes approved commands with structured args, timeouts, and retry budgets",
+      "category": "PYTHON_AGENT",
+      "source_module": "execution_engine",
+      "entry_point": "engine_execution",
+      "input_schema": {
+        "command": {
+          "type": "string",
+          "required": true
+        },
+        "argv": {
+          "type": "array",
+          "required": true
+        },
+        "requires_root": {
+          "type": "boolean",
+          "required": false
+        },
+        "android_env": {
+          "type": "boolean",
+          "required": false,
+          "default": false
+        },
+        "timeout": {
+          "type": "integer",
+          "required": false,
+          "default": 30
+        }
+      },
+      "output_schema": {
+        "command": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string"
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "stdout": {
+          "type": "string"
+        },
+        "stderr": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "type": "integer"
+        }
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "command_guard",
+        "budget_tracking"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "agent-inventory.json",
+      "record_hash": "5b16ec2bd00b98cb"
+    },
+    {
+      "capability_id": "PYTHON_AGENT_FAILURE_GUARD",
+      "name": "Python Failure Guard",
+      "description": "Analyzes failures, generates hypotheses, and recommends fixes with approval requirements",
+      "category": "PYTHON_AGENT",
+      "source_module": "failure_guard",
+      "entry_point": "failure_guard_analysis",
+      "input_schema": {
+        "failed_operation": {
+          "type": "string",
+          "required": true
+        },
+        "exit_code": {
+          "type": "integer",
+          "required": false
+        },
+        "stdout": {
+          "type": "string",
+          "required": false
+        },
+        "stderr": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "failure_type": {
+          "type": "string"
+        },
+        "hypotheses": {
+          "type": "array"
+        },
+        "recommended_fixes": {
+          "type": "array"
+        },
+        "requires_approval": {
+          "type": "boolean"
+        },
+        "retry_budget_available": {
+          "type": "boolean"
+        }
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "failure_type_taxonomy",
+        "repair_playbook"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "agent-inventory.json",
+      "record_hash": "3262d54926211c1f"
+    },
+    {
+      "capability_id": "PYTHON_AGENT_MEMORY_ENGINE",
+      "name": "Python Memory Engine",
+      "description": "Maintains session memory, device context, project context, and retry history",
+      "category": "PYTHON_AGENT",
+      "source_module": "memory_engine",
+      "entry_point": "memory_operation",
+      "input_schema": {
+        "operation": {
+          "type": "string",
+          "required": true
+        },
+        "key": {
+          "type": "string",
+          "required": true
+        },
+        "value": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "success": {
+          "type": "boolean"
+        },
+        "session_data": {
+          "type": "object"
+        },
+        "memory_snapshot": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "persistent_memory_storage",
+        "jsonl_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "agent-inventory.json",
+      "record_hash": "db9a3e2f2172a520"
+    },
+    {
+      "capability_id": "PYTHON_AGENT_COMMAND_GUARD",
+      "name": "Python Command Guard",
+      "description": "Validates command structure, executable availability, environment, dependencies, and safety policies before execution",
+      "category": "PYTHON_AGENT",
+      "source_module": "command_guard",
+      "entry_point": "command_guard_validation",
+      "input_schema": {
+        "command": {
+          "type": "string",
+          "required": true
+        },
+        "argv": {
+          "type": "array",
+          "required": true
+        }
+      },
+      "output_schema": {
+        "valid": {
+          "type": "boolean"
+        },
+        "problems": {
+          "type": "array"
+        },
+        "resolved_path": {
+          "type": "string"
+        },
+        "safety_policy": {
+          "type": "boolean"
+        }
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "executable_lookup",
+        "path_validation",
+        "shell_metacharacter_check"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "agent-inventory.json",
+      "record_hash": "bed4ac4742b9a633"
+    },
+    {
+      "capability_id": "PYTHON_AGENT_RETRIEVAL_GUARD",
+      "name": "Python Retrieval Guard",
+      "description": "Guards execution by retrieving relevant history and knowledge, providing recommendations only",
+      "category": "PYTHON_AGENT",
+      "source_module": "retrieval_guard",
+      "entry_point": "retrieval_guard_check",
+      "input_schema": {
+        "session_context": {
+          "type": "object",
+          "required": true
+        },
+        "command": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "output_schema": {
+        "relevant_history": {
+          "type": "array"
+        },
+        "matching_patterns": {
+          "type": "array"
+        },
+        "preventive_fixes": {
+          "type": "array"
+        },
+        "retry_budget_check": {
+          "type": "boolean"
+        }
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "failure_log",
+        "command_log",
+        "session_memory"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "agent-inventory.json",
+      "record_hash": "f0da219c5c990fca"
+    },
+    {
+      "capability_id": "PYTHON_AGENT_SESSION_MODULE",
+      "name": "Python Session Module",
+      "description": "Initializes agent session, loads identity and context, creates session ID",
+      "category": "PYTHON_AGENT",
+      "source_module": "session",
+      "entry_point": "session_init",
+      "input_schema": {
+        "identity": {
+          "type": "dict",
+          "required": false
+        },
+        "user_preferences": {
+          "type": "dict",
+          "required": false
+        },
+        "device_context": {
+          "type": "dict",
+          "required": false
+        },
+        "project_context": {
+          "type": "dict",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "session_context": {
+          "type": "object"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "environment_detection",
+        "device_context_capture"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "agent-inventory.json",
+      "record_hash": "18dc9e9b80527d68"
+    },
+    {
+      "capability_id": "PYTHON_AGENT_STATUS_MODULE",
+      "name": "Python Agent Status",
+      "description": "Produces diagnostic reports covering all agent components with PASS/WARN/FAIL per component",
+      "category": "PYTHON_AGENT",
+      "source_module": "status",
+      "entry_point": "status_report_generation",
+      "input_schema": {
+        "module_results": {
+          "type": "object",
+          "required": true
+        }
+      },
+      "output_schema": {
+        "status_report": {
+          "type": "object"
+        },
+        "overall_status": {
+          "type": "string"
+        },
+        "component_statuses": {
+          "type": "array"
+        }
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "per_component_status"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "agent-inventory.json",
+      "record_hash": "7f4f6d30d711b955"
+    },
+    {
+      "capability_id": "PYTHON_AGENT_ENV_MANAGER",
+      "name": "Python Environment Manager",
+      "description": "Resolves actual installation paths, validates environment variables, detects available tools and chroot context",
+      "category": "PYTHON_AGENT",
+      "source_module": "env_manager",
+      "entry_point": "environment_resolution",
+      "input_schema": {
+        "agent_root": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "resolved_environment": {
+          "type": "object"
+        },
+        "available_tools": {
+          "type": "object"
+        },
+        "validation_errors": {
+          "type": "array"
+        },
+        "context_properties": {
+          "type": "object"
+        }
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "path_detection",
+        "tool_availability_check"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "agent-inventory.json",
+      "record_hash": "5490f2099b93b600"
+    },
+    {
+      "capability_id": "PYTHON_AGENT_PLANNER",
+      "name": "Python Task Planner",
+      "description": "Understands requested tasks, breaks into logical steps, identifies dependencies and risks, produces execution plan",
+      "category": "PYTHON_AGENT",
+      "source_module": "planner",
+      "entry_point": "task_planning",
+      "input_schema": {
+        "task_description": {
+          "type": "string",
+          "required": true
+        },
+        "dependencies": {
+          "type": "array",
+          "required": false
+        },
+        "risks": {
+          "type": "array",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "execution_plan": {
+          "type": "object"
+        },
+        "plan_id": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array"
+        },
+        "risks_identified": {
+          "type": "array"
+        }
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "task_breakdown",
+        "dependency_analysis",
+        "risk_assessment"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "agent-inventory.json",
+      "record_hash": "93040c579024831b"
+    },
+    {
+      "capability_id": "PYTHON_AGENT_CLI_MODULE",
+      "name": "Python CLI Module",
+      "description": "CLI interface for Python agent operations",
+      "category": "PYTHON_AGENT",
+      "source_module": "cli",
+      "entry_point": "cli_execution",
+      "input_schema": {
+        "command": {
+          "type": "string",
+          "required": true
+        },
+        "args": {
+          "type": "array",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "command_output": {
+          "type": "string"
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "command_line_interface",
+        "input_output_handling"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "agent-inventory.json",
+      "record_hash": "31d5beb4e2e2bd8f"
+    },
+    {
+      "capability_id": "SKILL_ANDROID-BUILD",
+      "name": "android-build",
+      "description": "Build, install, or launch failed. Gradle, pm, then read the failure.",
+      "category": "SKILL",
+      "source_module": "assets/skills/android-build/SKILL.md",
+      "entry_point": "skill_activation_android-build",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "INTERNET",
+        "ACCESS_NETWORK_STATE",
+        "root_for_pm_install"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "gradle_execution_bridge",
+        "pm_binary"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "a84278d628976c8a",
+      "skill_specific": {
+        "skill_id": "android-build",
+        "instruction_file": "assets/skills/android-build/SKILL.md",
+        "required_tools": [
+          "shell",
+          "gradle",
+          "pm"
+        ],
+        "required_agents": [
+          "execution_engine",
+          "command_guard"
+        ],
+        "activation_conditions": "user_mentions_build_failure_or_assembleDebug_or_install_failed",
+        "execution_pathway": "shell -> gradlew -> failure_guard -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_ANDROID-COMPOSE",
+      "name": "android-compose",
+      "description": "Jetpack Compose UI change. State, theming, previews. No XML-first guesses.",
+      "category": "SKILL",
+      "source_module": "assets/skills/android-compose/SKILL.md",
+      "entry_point": "skill_activation_android-compose",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "none"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "compose_ui_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "1e1e24ca67921f01",
+      "skill_specific": {
+        "skill_id": "android-compose",
+        "instruction_file": "assets/skills/android-compose/SKILL.md",
+        "required_tools": [
+          "grep",
+          "read_file",
+          "edit_file"
+        ],
+        "required_agents": [
+          "orchestrator"
+        ],
+        "activation_conditions": "user_mentions_compose_ui_change_or_screen_modification_or_theming",
+        "execution_pathway": "grep -> read_file -> edit_file -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_ANDROID-CRASH",
+      "name": "android-crash",
+      "description": "App crashed or ANR. Pull logcat, find the stack, fix.",
+      "category": "SKILL",
+      "source_module": "assets/skills/android-crash/SKILL.md",
+      "entry_point": "skill_activation_android-crash",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "DUMP permission_for_logcat"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "logcat_access"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "PARTIAL",
+      "verification_status": "PARTIAL",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "dddd3e058a167cb9",
+      "skill_specific": {
+        "skill_id": "android-crash",
+        "instruction_file": "assets/skills/android-crash/SKILL.md",
+        "required_tools": [
+          "read_logcat",
+          "grep",
+          "edit_file"
+        ],
+        "required_agents": [
+          "execution_engine"
+        ],
+        "activation_conditions": "user_mentions_crash_anr_or_stack_trace_or_process_died",
+        "execution_pathway": "read_logcat -> grep -> read_file -> edit_file -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_ARCHITECTURE-DIAGRAM",
+      "name": "architecture-diagram",
+      "description": "System or cloud diagram as dark-themed SVG inside a standalone HTML file",
+      "category": "SKILL",
+      "source_module": "assets/skills/architecture-diagram/SKILL.md",
+      "entry_point": "skill_activation_architecture-diagram",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "INTERNET",
+        "ACCESS_NETWORK_STATE"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "browser_automation_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "97a55befb9e53952",
+      "skill_specific": {
+        "skill_id": "architecture-diagram",
+        "instruction_file": "assets/skills/architecture-diagram/SKILL.md",
+        "required_tools": [
+          "browser_navigate",
+          "browser_eval",
+          "browser_screenshot"
+        ],
+        "required_agents": [
+          "orchestrator"
+        ],
+        "activation_conditions": "user_mentions_system_diagram_or_cloud_diagram_or_svg_creation",
+        "execution_pathway": "browser_navigate -> browser_eval -> browser_screenshot -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_ASSTEST",
+      "name": "asstest",
+      "description": "Deep self-test battery, 25 checks across 9 phases. Superset of doctor for full system verification",
+      "category": "SKILL",
+      "source_module": "assets/skills/asstest/SKILL.md",
+      "entry_point": "skill_activation_asstest",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "none"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "doctor_bridge",
+        "env_status_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "28dc5439232bc805",
+      "skill_specific": {
+        "skill_id": "asstest",
+        "instruction_file": "assets/skills/asstest/SKILL.md",
+        "required_tools": [
+          "doctor",
+          "env_status",
+          "shell"
+        ],
+        "required_agents": [
+          "execution_engine",
+          "retrieval_guard"
+        ],
+        "activation_conditions": "user_mentions_full_system_verification_or_self_test_or_health_check",
+        "execution_pathway": "doctor -> env_status -> shell -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_BROWSER",
+      "name": "browser",
+      "description": "Drive the in-app browser: navigate, click, type, scroll, inspect DOM and logs",
+      "category": "SKILL",
+      "source_module": "assets/skills/browser/SKILL.md",
+      "entry_point": "skill_activation_browser",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "INTERNET",
+        "ACCESS_NETWORK_STATE"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "browser_automation_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "7dedf67a8efbd335",
+      "skill_specific": {
+        "skill_id": "browser",
+        "instruction_file": "assets/skills/browser/SKILL.md",
+        "required_tools": [
+          "browser_navigate",
+          "browser_click",
+          "browser_type",
+          "browser_wait_for"
+        ],
+        "required_agents": [
+          "orchestrator"
+        ],
+        "activation_conditions": "user_mentions_web_testing_or_browser_navigation_or_page_interaction",
+        "execution_pathway": "browser_navigate -> browser_click -> browser_type -> browser_wait_for -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_DESIGN-TOKENS",
+      "name": "design-tokens",
+      "description": "Author a DESIGN.md token spec (colors, type, spacing) the agent can reuse",
+      "category": "SKILL",
+      "source_module": "assets/skills/design-tokens/SKILL.md",
+      "entry_point": "skill_activation_design-tokens",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "none"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "4edb1231e6fba85a",
+      "skill_specific": {
+        "skill_id": "design-tokens",
+        "instruction_file": "assets/skills/design-tokens/SKILL.md",
+        "required_tools": [
+          "read_file",
+          "write_file",
+          "grep"
+        ],
+        "required_agents": [],
+        "activation_conditions": "user_mentions_design_tokens_or_color_spec_or_spacing_or_typography",
+        "execution_pathway": "read_file -> write_file -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_DOCTOR",
+      "name": "doctor",
+      "description": "Run a self-test battery of every harness tool family and report pass/fail",
+      "category": "SKILL",
+      "source_module": "assets/skills/doctor/SKILL.md",
+      "entry_point": "skill_activation_doctor",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "none"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "env_status_bridge",
+        "git_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "cf61664f4ed7b78f",
+      "skill_specific": {
+        "skill_id": "doctor",
+        "instruction_file": "assets/skills/doctor/SKILL.md",
+        "required_tools": [
+          "env_status",
+          "shell",
+          "git_status"
+        ],
+        "required_agents": [
+          "execution_engine",
+          "retrieval_guard"
+        ],
+        "activation_conditions": "user_mentions_self_test_or_system_health_check_or_doctor_run",
+        "execution_pathway": "env_status -> shell -> git_status -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_GIT",
+      "name": "git",
+      "description": "Status, branch, commit, push or pull. Never force-push unless asked.",
+      "category": "SKILL",
+      "source_module": "assets/skills/git/SKILL.md",
+      "entry_point": "skill_activation_git",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "INTERNET"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "git_binary"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "107704e3b84dbbac",
+      "skill_specific": {
+        "skill_id": "git",
+        "instruction_file": "assets/skills/git/SKILL.md",
+        "required_tools": [
+          "git_status",
+          "git_diff",
+          "git_commit",
+          "git_push",
+          "git_pull"
+        ],
+        "required_agents": [
+          "execution_engine"
+        ],
+        "activation_conditions": "user_mentions_git_operation_or_status_branch_commit_push_pull_or_clone",
+        "execution_pathway": "git_status -> git_diff -> git_commit -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_GRILL-ME",
+      "name": "grill-me",
+      "description": "Force ideas out of the user's head \u2014 sharp questions one at a time, then forg",
+      "category": "SKILL",
+      "source_module": "assets/skills/grill-me/SKILL.md",
+      "entry_point": "skill_activation_grill-me",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "none"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "971ebb6a54aebac2",
+      "skill_specific": {
+        "skill_id": "grill-me",
+        "instruction_file": "assets/skills/grill-me/SKILL.md",
+        "required_tools": [],
+        "required_agents": [
+          "orchestrator"
+        ],
+        "activation_conditions": "user_mentions_user_ideas_or_thoughts_or_opinions",
+        "execution_pathway": "user_dialogue -> structured_questions -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_LINUX-ENV",
+      "name": "linux-env",
+      "description": "Command 126/127, missing git/python/node, or env looks broken. Use env_status...",
+      "category": "SKILL",
+      "source_module": "assets/skills/linux-env/SKILL.md",
+      "entry_point": "skill_activation_linux-env",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "none"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "env_status_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "22cf740f1370779a",
+      "skill_specific": {
+        "skill_id": "linux-env",
+        "instruction_file": "assets/skills/linux-env/SKILL.md",
+        "required_tools": [
+          "env_status",
+          "shell"
+        ],
+        "required_agents": [
+          "execution_engine"
+        ],
+        "activation_conditions": "user_mentions_command_126_or_127_or_missing_tools_or_environment_broken",
+        "execution_pathway": "env_status -> shell -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_NODE-API",
+      "name": "node-api",
+      "description": "Node.js or Express backend, REST APIs, npm scripts",
+      "category": "SKILL",
+      "source_module": "assets/skills/node-api/SKILL.md",
+      "entry_point": "skill_activation_node-api",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "INTERNET"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "http_network_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "6348e566ca4ec2e1",
+      "skill_specific": {
+        "skill_id": "node-api",
+        "instruction_file": "assets/skills/node-api/SKILL.md",
+        "required_tools": [
+          "http_request"
+        ],
+        "required_agents": [
+          "orchestrator"
+        ],
+        "activation_conditions": "user_mentions_node_backend_or_rest_api_or_express_or_npm_scripts",
+        "execution_pathway": "http_request -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_PLAN",
+      "name": "plan",
+      "description": "User asked for a plan, or PLAN mode is on. Explore, then a concrete plan.",
+      "category": "SKILL",
+      "source_module": "assets/skills/plan/SKILL.md",
+      "entry_point": "skill_activation_plan",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "none"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "task_planning_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "0164490285b26dbc",
+      "skill_specific": {
+        "skill_id": "plan",
+        "instruction_file": "assets/skills/plan/SKILL.md",
+        "required_tools": [],
+        "required_agents": [
+          "planner"
+        ],
+        "activation_conditions": "user_asked_for_plan_or_plan_mode_is_active",
+        "execution_pathway": "task_planning -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_POPULAR-WEB-DESIGNS",
+      "name": "popular-web-designs",
+      "description": "Make it look like Stripe, Linear, Vercel, Notion, or another known product",
+      "category": "SKILL",
+      "source_module": "assets/skills/popular-web-designs/SKILL.md",
+      "entry_point": "skill_activation_popular-web-designs",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "INTERNET"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "browser_automation_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "ce50a2927444f441",
+      "skill_specific": {
+        "skill_id": "popular-web-designs",
+        "instruction_file": "assets/skills/popular-web-designs/SKILL.md",
+        "required_tools": [
+          "browser_navigate",
+          "browser_eval",
+          "write_file"
+        ],
+        "required_agents": [
+          "orchestrator"
+        ],
+        "activation_conditions": "user_mentions_website_design_or_look_and_feel_or_visual_comparison",
+        "execution_pathway": "browser_navigate -> browser_eval -> write_file -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_REACT-FRONTEND",
+      "name": "react-frontend",
+      "description": "React, Next.js or Vite apps. Performance-first patterns, correct data fetching",
+      "category": "SKILL",
+      "source_module": "assets/skills/react-frontend/SKILL.md",
+      "entry_point": "skill_activation_react-frontend",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "INTERNET"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "browser_automation_bridge",
+        "http_network_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "155a52e5fac8d7e8",
+      "skill_specific": {
+        "skill_id": "react-frontend",
+        "instruction_file": "assets/skills/react-frontend/SKILL.md",
+        "required_tools": [
+          "browser_navigate",
+          "browser_eval",
+          "web_fetch"
+        ],
+        "required_agents": [
+          "orchestrator"
+        ],
+        "activation_conditions": "user_mentions_react_app_or_nextjs_or_vite_or_frontend_development",
+        "execution_pathway": "browser_navigate -> browser_eval -> web_fetch -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_REVIEW",
+      "name": "review",
+      "description": "Review a commit diff, risks, and tests before committing changes",
+      "category": "SKILL",
+      "source_module": "assets/skills/review/SKILL.md",
+      "entry_point": "skill_activation_review",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "INTERNET"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "git_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "2357e9a38436a88e",
+      "skill_specific": {
+        "skill_id": "review",
+        "instruction_file": "assets/skills/review/SKILL.md",
+        "required_tools": [
+          "git_diff",
+          "git_status"
+        ],
+        "required_agents": [
+          "orchestrator"
+        ],
+        "activation_conditions": "user_mentions_code_review_or_diff_inspection_or_test_verification",
+        "execution_pathway": "git_diff -> git_status -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_SIMPLIFY-CODE",
+      "name": "simplify-code",
+      "description": "Working code that is too big. Same behavior, less surface.",
+      "category": "SKILL",
+      "source_module": "assets/skills/simplify-code/SKILL.md",
+      "entry_point": "skill_activation_simplify-code",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "none"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "code_analysis_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "0360c98443f5597c",
+      "skill_specific": {
+        "skill_id": "simplify-code",
+        "instruction_file": "assets/skills/simplify-code/SKILL.md",
+        "required_tools": [
+          "read_file",
+          "edit_file"
+        ],
+        "required_agents": [
+          "orchestrator"
+        ],
+        "activation_conditions": "user_mentions_code_simplification_or_reducing_code_surface_or_same_behavior_less_code",
+        "execution_pathway": "read_file -> edit_file -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_SKETCH",
+      "name": "sketch",
+      "description": "Compare 2-3 visual directions before committing. Throwaway HTML mockups, not",
+      "category": "SKILL",
+      "source_module": "assets/skills/sketch/SKILL.md",
+      "entry_point": "skill_activation_sketch",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "INTERNET"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "browser_automation_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "7bc7de109614cf1b",
+      "skill_specific": {
+        "skill_id": "sketch",
+        "instruction_file": "assets/skills/sketch/SKILL.md",
+        "required_tools": [
+          "browser_navigate",
+          "browser_eval",
+          "browser_screenshot"
+        ],
+        "required_agents": [
+          "orchestrator"
+        ],
+        "activation_conditions": "user_mentions_visual_comparison_or_sketching_or_mockup_creation",
+        "execution_pathway": "browser_navigate -> browser_eval -> browser_screenshot -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_SPIKE",
+      "name": "spike",
+      "description": "Unknown approach. Time-box an experiment before committing to a design.",
+      "category": "SKILL",
+      "source_module": "assets/skills/spike/SKILL.md",
+      "entry_point": "skill_activation_spike",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "none"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "env_status_bridge",
+        "shell_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "c2ab51b1a1d42ce3",
+      "skill_specific": {
+        "skill_id": "spike",
+        "instruction_file": "assets/skills/spike/SKILL.md",
+        "required_tools": [
+          "read_file",
+          "shell",
+          "env_status"
+        ],
+        "required_agents": [
+          "orchestrator"
+        ],
+        "activation_conditions": "user_mentions_experiment_or_time_boxed_proof_of_concept_or_unknown_approach",
+        "execution_pathway": "env_status -> shell -> read_file -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_SYSTEMATIC-DEBUGGING",
+      "name": "systematic-debugging",
+      "description": "Something is broken and the cause is unknown. Reproduce, isolate, fix, prove.",
+      "category": "SKILL",
+      "source_module": "assets/skills/systematic-debugging/SKILL.md",
+      "entry_point": "skill_activation_systematic-debugging",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "none"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "debugging_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "3d7308caf0bac2ef",
+      "skill_specific": {
+        "skill_id": "systematic-debugging",
+        "instruction_file": "assets/skills/systematic-debugging/SKILL.md",
+        "required_tools": [
+          "systematic_debugging_bridge",
+          "grep",
+          "read_file"
+        ],
+        "required_agents": [
+          "execution_engine",
+          "failure_guard"
+        ],
+        "activation_conditions": "user_mentions_unknown_cause_or_debugging_or_fix_a_broken_system",
+        "execution_pathway": "reproduce -> isolate -> fix -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_TEST-DRIVEN-DEVELOPMENT",
+      "name": "test-driven-development",
+      "description": "New behavior or a bug with a repro. Test first, then the fix.",
+      "category": "SKILL",
+      "source_module": "assets/skills/test-driven-development/SKILL.md",
+      "entry_point": "skill_activation_test-driven-development",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "INTERNET"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "test_bridge",
+        "http_network_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "c8437f61dfc87099",
+      "skill_specific": {
+        "skill_id": "test-driven-development",
+        "instruction_file": "assets/skills/test-driven-development/SKILL.md",
+        "required_tools": [
+          "read_file",
+          "shell",
+          "http_request"
+        ],
+        "required_agents": [
+          "execution_engine"
+        ],
+        "activation_conditions": "user_mentions_test_first_or_tdd_or_bug_reproduction",
+        "execution_pathway": "read_file -> shell -> http_request -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_WEB-DOCS",
+      "name": "web-docs",
+      "description": "Need current docs or an API. Search, fetch the page, cite. Do not invent APIs.",
+      "category": "SKILL",
+      "source_module": "assets/skills/web-docs/SKILL.md",
+      "entry_point": "skill_activation_web-docs",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "INTERNET"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "http_network_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "4cfd734744225214",
+      "skill_specific": {
+        "skill_id": "web-docs",
+        "instruction_file": "assets/skills/web-docs/SKILL.md",
+        "required_tools": [
+          "web_search",
+          "web_fetch"
+        ],
+        "required_agents": [
+          "orchestrator"
+        ],
+        "activation_conditions": "user_mentions_api_docs_or_current_documentation_or_api_search",
+        "execution_pathway": "web_search -> web_fetch -> verification"
+      }
+    },
+    {
+      "capability_id": "SKILL_WEB-DESIGN",
+      "name": "web-design",
+      "description": "Distinctive website or app UI. Agrees HTML or React with the user first, no t",
+      "category": "SKILL",
+      "source_module": "assets/skills/web-design/SKILL.md",
+      "entry_point": "skill_activation_web-design",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [
+        "INTERNET"
+      ],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "browser_automation_bridge"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "discovery_source": "skill-inventory.json",
+      "record_hash": "64e13c2dbdcdcf8d",
+      "skill_specific": {
+        "skill_id": "web-design",
+        "instruction_file": "assets/skills/web-design/SKILL.md",
+        "required_tools": [
+          "browser_navigate",
+          "browser_eval",
+          "browser_type"
+        ],
+        "required_agents": [
+          "orchestrator"
+        ],
+        "activation_conditions": "user_mentions_web_ui_design_or_custom_website_or_app_interface",
+        "execution_pathway": "browser_navigate -> browser_eval -> browser_type -> verification"
+      }
+    },
+    {
+      "capability_id": "MODEL_PROVIDER_ADAPTION",
+      "name": "Adaption",
+      "description": "Remote AI provider via Adaption Labs API",
+      "category": "MODEL_PROVIDER",
+      "source_module": "model_router",
+      "entry_point": "model_router_adaption_provider",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": [
+        "ADAPTION_API_KEY"
+      ],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "UNVERIFIED",
+      "last_verified_at": null,
+      "discovery_source": "model-provider-inventory.json",
+      "record_hash": "94d4db0015b5d55a",
+      "provider_specific": {
+        "provider_id": "adaption",
+        "api_endpoint": "https://api.prod.adaptionlabs.ai/api/v1",
+        "auth_method": "API_KEY",
+        "auth_status": "UNVERIFIED",
+        "configured": true,
+        "authenticated": false,
+        "available": true,
+        "executable": true,
+        "models": 7
+      }
+    },
+    {
+      "capability_id": "SHELL_EXECUTOR_PYTHON_SUBPROCESS",
+      "name": "Python Subprocess Pathway",
+      "description": "Execute Python modules via subprocess using the app-private Python interpreter",
+      "category": "SHELL_EXECUTOR",
+      "source_module": "PYTHON_SUBPROCESS",
+      "entry_point": "PYTHON_SUBPROCESS_execution",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [],
+      "execution_environment": "untrusted_app_34",
+      "dependencies": [],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": null,
+      "discovery_source": "execution-pathway-map.json",
+      "record_hash": "7e30b7a2b255ecf3",
+      "pathway_specific": {
+        "pathway_id": "PYTHON_SUBPROCESS",
+        "availability": true,
+        "security_context": "untrusted_app_34",
+        "executable_commands": [
+          "python3",
+          "python3.14"
+        ],
+        "verified_operations": [
+          "python_script_execution",
+          "jsonl_bridge_communication"
+        ],
+        "blocker": ""
+      }
+    },
+    {
+      "capability_id": "SHELL_EXECUTOR_SHELL_EXECUTION_BRIDGE",
+      "name": "Shell Execution Bridge",
+      "description": "Shell execution via /system/bin/linker64 wrapper for all Linux toolchain binaries",
+      "category": "SHELL_EXECUTOR",
+      "source_module": "/system/bin/linker64",
+      "entry_point": "SHELL_EXECUTION_BRIDGE_execution",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [],
+      "execution_environment": "untrusted_app_34",
+      "dependencies": [],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": null,
+      "discovery_source": "execution-pathway-map.json",
+      "record_hash": "213992d168b99226",
+      "pathway_specific": {
+        "pathway_id": "SHELL_EXECUTION_BRIDGE",
+        "availability": true,
+        "security_context": "untrusted_app_34",
+        "executable_commands": [
+          "bash",
+          "python3",
+          "node",
+          "git",
+          "curl",
+          "grep",
+          "sed",
+          "awk",
+          "tar",
+          "unzip",
+          "sha256sum"
+        ],
+        "verified_operations": [
+          "id",
+          "pwd",
+          "ls",
+          "cat",
+          "getprop",
+          "uname"
+        ],
+        "blocker": ""
+      }
+    },
+    {
+      "capability_id": "SHELL_EXECUTOR_APP_PROCESS",
+      "name": "App Process Pathway",
+      "description": "Running as u0_a511 with untrusted_app SELinux context",
+      "category": "SHELL_EXECUTOR",
+      "source_module": "APP_PROCESS",
+      "entry_point": "APP_PROCESS_execution",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [],
+      "execution_environment": "untrusted_app_34",
+      "dependencies": [],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": null,
+      "discovery_source": "execution-pathway-map.json",
+      "record_hash": "88f0a339cd7dfedc",
+      "pathway_specific": {
+        "pathway_id": "APP_PROCESS",
+        "availability": true,
+        "security_context": "untrusted_app_34",
+        "executable_commands": [
+          "shell_command",
+          "file_read_write",
+          "memory_operations"
+        ],
+        "verified_operations": [
+          "app_privileged_operations",
+          "file_operations_within_sandbox"
+        ],
+        "blocker": ""
+      }
+    },
+    {
+      "capability_id": "SHELL_EXECUTOR_SYSTEM_ROOT",
+      "name": "System Root Pathway",
+      "description": "No su binary found, no root manager installed",
+      "category": "SHELL_EXECUTOR",
+      "source_module": "SYSTEM_ROOT",
+      "entry_point": "SYSTEM_ROOT_execution",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [],
+      "execution_environment": "N/A",
+      "dependencies": [],
+      "registration_status": "PARTIAL",
+      "execution_status": "BLOCKED",
+      "verification_status": "UNVERIFIED",
+      "last_verified_at": null,
+      "discovery_source": "execution-pathway-map.json",
+      "record_hash": "610cc17babb64d44",
+      "pathway_specific": {
+        "pathway_id": "SYSTEM_ROOT",
+        "availability": false,
+        "security_context": "N/A",
+        "executable_commands": [],
+        "verified_operations": [],
+        "blocker": "No su binary found"
+      }
+    },
+    {
+      "capability_id": "SHELL_EXECUTOR_LINUX_ROOT",
+      "name": "Linux Root Pathway",
+      "description": "No root access to /system/bin/su",
+      "category": "SHELL_EXECUTOR",
+      "source_module": "LINUX_ROOT",
+      "entry_point": "LINUX_ROOT_execution",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [],
+      "execution_environment": "N/A",
+      "dependencies": [],
+      "registration_status": "PARTIAL",
+      "execution_status": "BLOCKED",
+      "verification_status": "UNVERIFIED",
+      "last_verified_at": null,
+      "discovery_source": "execution-pathway-map.json",
+      "record_hash": "e215e8bb50ddd8f1",
+      "pathway_specific": {
+        "pathway_id": "LINUX_ROOT",
+        "availability": false,
+        "security_context": "N/A",
+        "executable_commands": [],
+        "verified_operations": [],
+        "blocker": "No root access to /system/bin/su"
+      }
+    },
+    {
+      "capability_id": "SHELL_EXECUTOR_LINKER64_WRAPPER",
+      "name": "Linker64 Wrapper Pathway",
+      "description": "All Linux toolchain binaries wrapped via /system/bin/linker64",
+      "category": "SHELL_EXECUTOR",
+      "source_module": "LINKER64_WRAPPER",
+      "entry_point": "LINKER64_WRAPPER_execution",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [],
+      "execution_environment": "untrusted_app_34",
+      "dependencies": [],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": null,
+      "discovery_source": "execution-pathway-map.json",
+      "record_hash": "f987fae2d1f0349c",
+      "pathway_specific": {
+        "pathway_id": "LINKER64_WRAPPER",
+        "availability": true,
+        "security_context": "untrusted_app_34",
+        "executable_commands": [
+          "bash",
+          "python3.14",
+          "node",
+          "git"
+        ],
+        "verified_operations": [
+          "toolchain_binary_execution"
+        ],
+        "blocker": ""
+      }
+    },
+    {
+      "capability_id": "SHELL_EXECUTOR_ANDROID_SYSTEM_COMMANDS",
+      "name": "Android System Commands Pathway",
+      "description": "Android system commands via am, pm, cmd, screencap, uiautomator, input, settings, dumpsys",
+      "category": "SHELL_EXECUTOR",
+      "source_module": "ANDROID_SYSTEM_COMMANDS",
+      "entry_point": "ANDROID_SYSTEM_COMMANDS_execution",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [],
+      "execution_environment": "untrusted_app_34",
+      "dependencies": [],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": null,
+      "discovery_source": "execution-pathway-map.json",
+      "record_hash": "d574640eb0904b7f",
+      "pathway_specific": {
+        "pathway_id": "ANDROID_SYSTEM_COMMANDS",
+        "availability": true,
+        "security_context": "untrusted_app_34",
+        "executable_commands": [
+          "am",
+          "pm",
+          "cmd",
+          "screencap",
+          "uiautomator",
+          "input",
+          "settings",
+          "dumpsys",
+          "su"
+        ],
+        "verified_operations": [
+          "limited_android_automation"
+        ],
+        "blocker": ""
+      }
+    },
+    {
+      "capability_id": "SHELL_EXECUTOR_APP_PRIVATE_LINUX_BINARIES",
+      "name": "App-Private Linux Binaries Pathway",
+      "description": "Linux toolchain binaries installed in app-private toolchain directory",
+      "category": "SHELL_EXECUTOR",
+      "source_module": "APP_PRIVATE_LINUX_BINARIES",
+      "entry_point": "APP_PRIVATE_LINUX_BINARIES_execution",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [],
+      "execution_environment": "untrusted_app_34",
+      "dependencies": [],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": null,
+      "discovery_source": "execution-pathway-map.json",
+      "record_hash": "896c9571ab2ea4e3",
+      "pathway_specific": {
+        "pathway_id": "APP_PRIVATE_LINUX_BINARIES",
+        "availability": true,
+        "security_context": "untrusted_app_34",
+        "executable_commands": [
+          "bash",
+          "python3",
+          "node",
+          "sha256sum",
+          "unzip",
+          "git",
+          "curl",
+          "grep",
+          "sed",
+          "awk",
+          "tar",
+          "zip"
+        ],
+        "verified_operations": [
+          "all_toolchain_operations"
+        ],
+        "blocker": ""
+      }
+    },
+    {
+      "capability_id": "SHELL_EXECUTOR_JSONL_BRIDGE_EXECUTION",
+      "name": "JSONL Bridge Execution Pathway",
+      "description": "Line-delimited JSON messages on stdin/stdout between Kotlin and Python Agent modules",
+      "category": "SHELL_EXECUTOR",
+      "source_module": "JSONL_BRIDGE_EXECUTION",
+      "entry_point": "JSONL_BRIDGE_EXECUTION_execution",
+      "input_schema": {},
+      "output_schema": {},
+      "required_permissions": [],
+      "execution_environment": "untrusted_app_34",
+      "dependencies": [],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": null,
+      "discovery_source": "execution-pathway-map.json",
+      "record_hash": "7547d5392e8f0580",
+      "pathway_specific": {
+        "pathway_id": "JSONL_BRIDGE_EXECUTION",
+        "availability": true,
+        "security_context": "untrusted_app_34",
+        "executable_commands": [
+          "bridge.py"
+        ],
+        "verified_operations": [
+          "status",
+          "session_init",
+          "plan",
+          "retrieve",
+          "guard",
+          "approve",
+          "execute",
+          "failure",
+          "memory_save",
+          "shutdown"
+        ],
+        "blocker": ""
+      }
+    }
+  ],
+  "metrics": {
+    "total_discovered": 55,
+    "total_registered": 55,
+    "total_executable": 51,
+    "total_verified": 50,
+    "total_partial": 2,
+    "total_blocked": 2,
+    "total_missing_dependencies": 1,
+    "total_duplicate_registrations": 0,
+    "breakdown": {
+      "by_category": {
+        "HARNESS_TOOL": 10,
+        "PYTHON_AGENT": 12,
+        "SKILL": 23,
+        "MODEL_PROVIDER": 1,
+        "SHELL_EXECUTOR": 9
+      },
+      "by_execution_status": {
+        "EXECUTABLE": 51,
+        "PARTIAL": 2,
+        "BLOCKED": 2
+      },
+      "by_verification_status": {
+        "VERIFIED": 50,
+        "PARTIAL": 2,
+        "UNVERIFIED": 3
+      },
+      "by_registration_status": {
+        "REGISTERED": 53,
+        "PARTIAL": 2
+      }
+    },
+    "discovery_date": "2026-09-03",
+    "version": "1.1-reconciled"
+  },
+  "sources": {
+    "tool-inventory.json": 10,
+    "agent-inventory.json": 12,
+    "skill-inventory.json": 23,
+    "model-provider-inventory.json": 1,
+    "execution-pathway-map.json": 9
+  }
+}

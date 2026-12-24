@@ -1,0 +1,139 @@
+{
+  "version": "1.0",
+  "generated_at": "2026-09-03",
+  "discovery_source": "runtime_audit_and_apk_analysis",
+  "pathways": [
+    {
+      "pathway_id": "PYTHON_SUBPROCESS",
+      "name": "Python Subprocess Pathway",
+      "description": "Execute Python modules via subprocess using the app-private Python interpreter",
+      "availability": true,
+      "security_context": "untrusted_app_34",
+      "executable_commands": ["python3", "python3.14"],
+      "environment_variables": ["TERMUX_EXEC_LINKER=/system/bin/linker64"],
+      "filesystem_restrictions": ["app-private storage only", "no /system access", "no /data/local/tmp"],
+      "permission_limitations": ["no root", "no SELinux bypass"],
+      "verified_operations": ["python_script_execution", "jsonl_bridge_communication"],
+      "binary_path": "/data/user/0/com.androidharness.app.ci.debug/files/linux/bin/python3.14"
+    },
+    {
+      "pathway_id": "SHELL_EXECUTION_BRIDGE",
+      "name": "Shell Execution Bridge",
+      "description": "Shell execution via /system/bin/linker64 wrapper for all Linux toolchain binaries",
+      "availability": true,
+      "security_context": "untrusted_app_34",
+      "executable_commands": ["bash", "python3", "node", "git", "curl", "grep", "sed", "awk", "tar", "unzip", "sha256sum"],
+      "environment_variables": ["TERMUX_EXEC_LINKER=/system/bin/linker64", "PATH=/system/bin:/system/xbin:/sbin:/vendor/bin"],
+      "filesystem_restrictions": ["app-private storage only", "noexec mount on /data"],
+      "permission_limitations": ["no root", "no SELinux bypass"],
+      "verified_operations": ["id", "pwd", "ls", "cat", "getprop", "uname"],
+      "wrapper_method": "/system/bin/linker64",
+      "note": "All Linux toolchain binaries wrapped via /system/bin/linker64 due to noexec mount on /data partition"
+    },
+    {
+      "pathway_id": "APP_PROCESS",
+      "name": "App Process Pathway",
+      "description": "Running as u0_a511 with untrusted_app SELinux context",
+      "availability": true,
+      "security_context": "untrusted_app_34",
+      "executable_commands": ["shell_command", "file_read_write", "memory_operations"],
+      "environment_variables": ["PATH", "LD_LIBRARY_PATH"],
+      "filesystem_restrictions": ["app-private files dir: /data/data/com.androidharness.app.ci.debug/files", "shared storage: /storage/emulated/0"],
+      "permission_limitations": ["no root", "no system-level access"],
+      "verified_operations": ["app_privileged_operations", "file_operations_within_sandbox"]
+    },
+    {
+      "pathway_id": "SYSTEM_ROOT",
+      "name": "System Root Pathway",
+      "description": "No su binary found, no root manager installed",
+      "availability": false,
+      "security_context": "N/A",
+      "executable_commands": [],
+      "environment_variables": [],
+      "filesystem_restrictions": [],
+      "permission_limitations": ["root_required_true"],
+      "verified_operations": [],
+      "blocker": "No su binary found"
+    },
+    {
+      "pathway_id": "LINUX_ROOT",
+      "name": "Linux Root Pathway",
+      "description": "No root access to /system/bin/su",
+      "availability": false,
+      "security_context": "N/A",
+      "executable_commands": [],
+      "environment_variables": [],
+      "filesystem_restrictions": [],
+      "permission_limitations": ["root_required_true"],
+      "verified_operations": [],
+      "blocker": "No root access to /system/bin/su"
+    },
+    {
+      "pathway_id": "LINKER64_WRAPPER",
+      "name": "Linker64 Wrapper Pathway",
+      "description": "All Linux toolchain binaries wrapped via /system/bin/linker64",
+      "availability": true,
+      "security_context": "untrusted_app_34",
+      "executable_commands": ["bash", "python3.14", "node", "git"],
+      "environment_variables": ["TERMUX_EXEC_LINKER=/system/bin/linker64"],
+      "filesystem_restrictions": ["noexec mount workaround required"],
+      "permission_limitations": ["no root"],
+      "verified_operations": ["toolchain_binary_execution"],
+      "elf_interpreters": {
+        "/data/user/0/com.androidharness.app.ci.debug/files/linux/bin/bash": "/system/bin/linker64",
+        "/data/user/0/com.androidharness.app.ci.debug/files/linux/bin/python3.14": "/system/bin/linker64",
+        "/data/user/0/com.androidharness.app.ci.debug/files/linux/bin/node": "/system/bin/linker64",
+        "/data/user/0/com.androidharness.app.ci.debug/files/linux/bin/git": "/system/bin/linker64",
+        "/system/bin/linker64": "/system/bin/linker64 (self)",
+        "/apex/com.android.art/bin/dalvikvm": "/system/bin/linker64"
+      }
+    },
+    {
+      "pathway_id": "ANDROID_SYSTEM_COMMANDS",
+      "name": "Android System Commands Pathway",
+      "description": "Android system commands via am, pm, cmd, screencap, uiautomator, input, settings, dumpsys",
+      "availability": true,
+      "security_context": "untrusted_app_34",
+      "executable_commands": ["am", "pm", "cmd", "screencap", "uiautomator", "input", "settings", "dumpsys", "su"],
+      "environment_variables": [],
+      "filesystem_restrictions": ["app-private storage only"],
+      "permission_limitations": ["DUMP permission required for dumpsys"],
+      "verified_operations": ["limited_android_automation"],
+      "note": "Root-required commands blocked without root authorization"
+    },
+    {
+      "pathway_id": "APP_PRIVATE_LINUX_BINARIES",
+      "name": "App-Private Linux Binaries Pathway",
+      "description": "Linux toolchain binaries installed in app-private toolchain directory",
+      "availability": true,
+      "security_context": "untrusted_app_34",
+      "executable_commands": ["bash", "python3", "node", "sha256sum", "unzip", "git", "curl", "grep", "sed", "awk", "tar", "zip"],
+      "environment_variables": ["TERMUX_EXEC_LINKER=/system/bin/linker64"],
+      "filesystem_restrictions": ["app-private toolchain path"],
+      "permission_limitations": ["no root"],
+      "verified_operations": ["all_toolchain_operations"],
+      "toolchain_path": "/data/user/0/com.androidharness.app.ci.debug/files/linux",
+      "toolchain_bin": ["python3", "node", "bash", "sha256sum", "unzip", "git", "curl", "grep", "sed", "awk", "tar", "zip"]
+    },
+    {
+      "pathway_id": "JSONL_BRIDGE_EXECUTION",
+      "name": "JSONL Bridge Execution Pathway",
+      "description": "Line-delimited JSON messages on stdin/stdout between Kotlin and Python Agent modules",
+      "availability": true,
+      "security_context": "untrusted_app_34",
+      "executable_commands": ["bridge.py"],
+      "environment_variables": ["TERMUX_EXEC_LINKER=/system/bin/linker64"],
+      "filesystem_restrictions": ["agent root directory only"],
+      "permission_limitations": ["no root"],
+      "verified_operations": ["status", "session_init", "plan", "retrieve", "guard", "approve", "execute", "failure", "memory_save", "shutdown"],
+      "protocol": "JSONL over stdio",
+      "operations": ["status", "session_init", "plan", "retrieve", "guard", "approve", "execute", "failure", "memory_save", "shutdown"]
+    }
+  ],
+  "metadata": {
+    "total_pathways": 8,
+    "available_pathways": 7,
+    "blocked_pathways": 1,
+    "discovery_date": "2026-09-03"
+  }
+}

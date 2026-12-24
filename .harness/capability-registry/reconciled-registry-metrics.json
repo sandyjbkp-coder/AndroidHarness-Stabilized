@@ -1,0 +1,35 @@
+{
+  "total_discovered": 55,
+  "total_registered": 55,
+  "total_executable": 51,
+  "total_verified": 50,
+  "total_partial": 2,
+  "total_blocked": 2,
+  "total_missing_dependencies": 1,
+  "total_duplicate_registrations": 0,
+  "breakdown": {
+    "by_category": {
+      "HARNESS_TOOL": 10,
+      "PYTHON_AGENT": 12,
+      "SKILL": 23,
+      "MODEL_PROVIDER": 1,
+      "SHELL_EXECUTOR": 9
+    },
+    "by_execution_status": {
+      "EXECUTABLE": 51,
+      "PARTIAL": 2,
+      "BLOCKED": 2
+    },
+    "by_verification_status": {
+      "VERIFIED": 50,
+      "PARTIAL": 2,
+      "UNVERIFIED": 3
+    },
+    "by_registration_status": {
+      "REGISTERED": 53,
+      "PARTIAL": 2
+    }
+  },
+  "discovery_date": "2026-09-03",
+  "version": "1.1-reconciled"
+}
