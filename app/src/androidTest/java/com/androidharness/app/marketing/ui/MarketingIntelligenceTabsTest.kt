@@ -24,7 +24,7 @@ class MarketingIntelligenceTabsTest {
     private val context: Context
         get() = InstrumentationRegistry.getInstrumentation().targetContext
 
-    private fun collectTexts(root: AccessibilityNodeInfo, out: MutableList<String>, depth: Int) {
+    private fun collectTexts(root: View, out: MutableList<String>, depth: Int) {
         if (depth > 60) return
         val text = root.text?.toString()
         val desc = root.contentDescription?.toString()
@@ -33,7 +33,7 @@ class MarketingIntelligenceTabsTest {
         val childCount = root.childCount
         for (i in 0 until childCount) {
             try {
-                val child = root.getChild(i)
+                val child = root.getChildAt(i)
                 collectTexts(child, out, depth + 1)
             } catch (_: Exception) {
                 // ignore children that cannot be traversed
@@ -51,13 +51,10 @@ class MarketingIntelligenceTabsTest {
         val scenario = intent?.let { ActivityScenario.launch<MainActivity>(it) } ?: return
         scenario.use {
             Thread.sleep(10_000)
-            val root = scenario.onActivity { activity ->
-                val window = activity.window
-                val decor = window.decorView
-                decor
-            }
             val out = mutableListOf<String>()
-            collectTexts(root, out, 0)
+            scenario.onActivity { activity ->
+                collectTexts(activity.window.decorView, out, 0)
+            }
             val joined = out.joinToString("\n")
             val expectedTabs = listOf(
                 "Overview",
