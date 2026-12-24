@@ -137,8 +137,8 @@ jobs:
           profile: pixel_6
           script: |
             set -euo pipefail
-            APK_PATH="app/build/outputs/apk/ci/debug/app-ci-debug.apk"
-            TEST_APK_PATH="app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk"
+            APK_PATH="$(find . -name 'app-ci-debug.apk' | head -1)"
+            TEST_APK_PATH="$(find . -name 'app-ci-debug-androidTest.apk' | head -1)"
             echo "APK: $(ls -la "$APK_PATH" 2>/dev/null || echo MISSING)"
             echo "TEST APK: $(ls -la "$TEST_APK_PATH" 2>/dev/null || echo MISSING)"
             test -s "$APK_PATH" || { echo "ERROR: main APK not found"; exit 1; }
