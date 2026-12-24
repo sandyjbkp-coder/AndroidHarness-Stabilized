@@ -17,6 +17,12 @@ android {
         versionCode = 16
         versionName = "1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
     }
 
     flavorDimensions += "distribution"
@@ -112,4 +118,8 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.compose.ui.test)
+    androidTestImplementation(libs.compose.ui.test.manifest)
+    androidTestImplementation(libs.est.espresso)
+    androidTestUtil(libs.compose.ui.test.manifest)
 }
