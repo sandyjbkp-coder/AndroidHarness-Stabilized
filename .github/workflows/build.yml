@@ -70,8 +70,14 @@ jobs:
           APK_PATH="app/build/outputs/apk/ci/debug/app-ci-debug.apk"
           TEST_APK_PATH="app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
-          MAIN_CERT="$("$APKSIGNER" verify --print-certs "$APK_PATH" | grep "SHA256:" | head -1 | awk '{print $NF}')"
-          TEST_CERT="$("$APKSIGNER" verify --print-certs "$TEST_APK_PATH" | grep "SHA256:" | head -1 | awk '{print $NF}')"
+          MAIN_CERT="$("$APKSIGNER" verify --print-certs "$APK_PATH" 2>/dev/null | grep -i "certificate SHA-256 digest:" | head -1 | awk '{print $NF}')"
+          TEST_CERT="$("$APKSIGNER" verify --print-certs "$TEST_APK_PATH" 2>/dev/null | grep -i "certificate SHA-256 digest:" | head -1 | awk '{print $NF}')"
+          if [ -z "$MAIN_CERT" ] || [ -z "$TEST_CERT" ]; then
+            echo "ERROR: Could not extract signer certificate digest from one or both APKs"
+            echo "MAIN_CERT='$MAIN_CERT'"
+            echo "TEST_CERT='$TEST_CERT'"
+            exit 1
+          fi
           echo "Main APK signer SHA-256: $MAIN_CERT"
           echo "Test APK signer SHA-256: $TEST_CERT"
           if [ "$MAIN_CERT" != "$TEST_CERT" ]; then
