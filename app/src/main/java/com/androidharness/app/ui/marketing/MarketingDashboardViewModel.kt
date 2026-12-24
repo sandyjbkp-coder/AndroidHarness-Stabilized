@@ -346,7 +346,7 @@ class MarketingDashboardViewModel(
     fun generateWorkspaceReport(type: String) = busy("Generating report…") {
         val rep = reporting ?: run {
             _state.value = _state.value.copy(error = "Reporting engine not initialized — workspace not set")
-            return
+            return@run
         }
         try {
             val generated = when (type.lowercase()) {
@@ -382,7 +382,7 @@ class MarketingDashboardViewModel(
             try {
                 val wf = automation.listWorkflows().firstOrNull { it.name == workflowName }
                     ?: throw IllegalArgumentException("Unknown workflow: $workflowName")
-                val wfName = wf.removePrefix("• ")
+                val wfName = wf.name.removePrefix("• ")
                 val id = if (wfName.contains(" (")) wfName.substringBefore(" (") else wfName
                 val result = automation.executeWorkflow(id, campaignName, accountId)
                 _state.value = _state.value.copy(
