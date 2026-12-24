@@ -93,6 +93,14 @@ jobs:
           path: app/build/outputs/apk/ci/debug/app-ci-debug.apk
           retention-days: 30
 
+      - name: Upload test APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-ci-debug-androidTest.apk
+          path: app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk
+          retention-days: 30
+          if-no-files-found: error
+
   instrumentation-tests:
     needs: build
     runs-on: ubuntu-latest
@@ -117,13 +125,6 @@ jobs:
 
       - name: Make gradlew executable
         run: chmod +x gradlew
-
-      - name: Upload test APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-ci-debug-androidTest.apk
-          path: app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk
-          retention-days: 30
 
       - name: Set up KVM for emulator
         run: |
