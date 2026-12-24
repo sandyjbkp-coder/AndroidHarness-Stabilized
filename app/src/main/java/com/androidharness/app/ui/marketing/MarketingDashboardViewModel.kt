@@ -344,33 +344,31 @@ class MarketingDashboardViewModel(
     // ==================== Phase 4: Reporting Engine ====================
 
     fun generateWorkspaceReport(type: String) = busy("Generating report…") {
-        viewModelScope.launch {
-            val rep = reporting ?: run {
-                _state.value = _state.value.copy(error = "Reporting engine not initialized — workspace not set")
-                return@viewModelScope.launch
-            }
-            try {
-                val generated = when (type.lowercase()) {
-                    "campaign" -> {
-                        val c = _state.value.campaigns.firstOrNull()
-                        if (c == null) throw IllegalStateException("No campaigns available")
-                        rep.campaignReport(c.id)
-                    }
-                    "leads" -> rep.leadReport(includeDemo = _state.value.includeDemo)
-                    "performance" -> rep.performanceReport(includeDemo = _state.value.includeDemo)
-                    else -> rep.summaryReport(includeDemo = _state.value.includeDemo)
+        val rep = reporting ?: run {
+            _state.value = _state.value.copy(error = "Reporting engine not initialized — workspace not set")
+            return
+        }
+        try {
+            val generated = when (type.lowercase()) {
+                "campaign" -> {
+                    val c = _state.value.campaigns.firstOrNull()
+                    if (c == null) throw IllegalStateException("No campaigns available")
+                    rep.campaignReport(c.id)
                 }
-                _state.value = _state.value.copy(
-                    reportsList = snapshot(repo.reports(false), emptyList()),
-                    error = null,
-                )
-                // Surface result
-                _state.value = _state.value.copy(
-                    intelligence = "Report generated: ${generated.title}\nSaved to workspace: ${generated.workspacePath}\nRoom row: ${generated.roomRowId}",
-                )
-            } catch (e: Exception) {
-                _state.value = _state.value.copy(error = "Report generation failed: ${e.message}")
+                "leads" -> rep.leadReport(includeDemo = _state.value.includeDemo)
+                "performance" -> rep.performanceReport(includeDemo = _state.value.includeDemo)
+                else -> rep.summaryReport(includeDemo = _state.value.includeDemo)
             }
+            _state.value = _state.value.copy(
+                reportsList = snapshot(repo.reports(false), emptyList()),
+                error = null,
+            )
+            // Surface result
+            _state.value = _state.value.copy(
+                intelligence = "Report generated: ${generated.title}\nSaved to workspace: ${generated.workspacePath}\nRoom row: ${generated.roomRowId}",
+            )
+        } catch (e: Exception) {
+            _state.value = _state.value.copy(error = "Report generation failed: ${e.message}")
         }
     }
 
@@ -384,7 +382,8 @@ class MarketingDashboardViewModel(
             try {
                 val wf = automation.listWorkflows().firstOrNull { it.name == workflowName }
                     ?: throw IllegalArgumentException("Unknown workflow: $workflowName")
-                val id = wf.removePrefix("• ").removeSuffix(")").takeIf { it.contains(" (") }?.substringBefore(" (") ?: wf
+                val wfName = wf.removePrefix("• ")
+                val id = if (wfName.contains(" (")) wfName.substringBefore(" (") else wfName
                 val result = automation.executeWorkflow(id, campaignName, accountId)
                 _state.value = _state.value.copy(
                     automationExecutions = listExecutionsStrings(),
