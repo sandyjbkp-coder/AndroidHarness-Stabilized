@@ -160,7 +160,8 @@ class CampaignAutomationEngine(private val repo: MarketingRepository) {
 
     /** Mark execution complete (called by ViewModel after approval decision). */
     fun completeExecution(executionId: String, success: Boolean, error: String? = null) {
-        executions[executionId] = executions[executionId]?.copy(
+        val exec = executions[executionId] ?: return
+        executions[executionId] = exec.copy(
             status = if (success) "COMPLETED" else "FAILED",
             completedAt = System.currentTimeMillis(),
             error = error,

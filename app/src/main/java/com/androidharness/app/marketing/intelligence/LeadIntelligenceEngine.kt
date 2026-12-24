@@ -236,7 +236,7 @@ class LeadIntelligenceEngine(private val repo: MarketingRepository) {
         )
     }
 
-    private fun campaignsById(leads: List<MarketingLead>): Map<String, MarketingCampaign> {
+    private suspend fun campaignsById(leads: List<MarketingLead>): Map<String, MarketingCampaign> {
         val ids = leads.mapNotNull { it.campaignId }.distinct()
         return if (ids.isEmpty()) emptyMap() else {
             ids.mapNotNull { id -> runCatching { repo.campaign(id) }.getOrNull() }.associateBy { it.id }
