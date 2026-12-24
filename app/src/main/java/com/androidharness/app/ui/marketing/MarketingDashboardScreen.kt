@@ -724,7 +724,7 @@ private fun AgentsTab(state: MarketingUiState, vm: MarketingDashboardViewModel) 
         if (state.agentExecutions.isNotEmpty()) {
             item { Spacer(Modifier.height(16.dp)); Text("Previous Agent Reports / History", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
             items(state.agentExecutions, key = { it.rowId.toString() }) { ex ->
-                SectionCard("Agent Run #${it.rowId}") {
+                SectionCard("Agent Run #${ex.rowId}") {
                     Column {
                         Text("Request: ${ex.requestText}", style = MaterialTheme.typography.bodySmall)
                         Text("Agent: ${ex.agent} · Status: ${ex.status} · Recommendations: ${ex.recommendationCount}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

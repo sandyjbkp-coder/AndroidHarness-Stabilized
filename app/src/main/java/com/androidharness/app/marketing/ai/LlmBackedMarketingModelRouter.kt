@@ -15,10 +15,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.decodeFromString
-import kotlinx.serialization.json.encodeToString
-import kotlinx.serialization.json.json
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Real [MarketingModelRouter] over the harness [LlmProvider] stack.
@@ -114,20 +112,20 @@ class LlmBackedMarketingModelRouter(
         val tool = registry.get(request.toolName) ?: return MarketingModelRouter.ToolCallResponse(
             toolName = request.toolName,
             resultJson = buildJsonObject {
-                put("ok", kotlinx.serialization.json.JsonPrimitive(false))
-                put("error", kotlinx.serialization.json.JsonPrimitive("unknown tool: ${request.toolName}"))
+                    put("ok", JsonPrimitive(false))
+                    put("error", JsonPrimitive("unknown tool: ${request.toolName}"))
             }.toString(),
             providerId = "marketing-router",
         )
 
         // Parse and validate arguments; invalid JSON is a structured error.
         val args = try {
-            Json.decodeFromString<JsonObject>(request.argumentsJson)
+            Json.decodeFromString<kotlinx.serialization.json.JsonObject>(request.argumentsJson)
         } catch (e: Exception) {
             return MarketingModelRouter.ToolCallResponse(
                 toolName = request.toolName,
                 resultJson = buildJsonObject {
-                    put("ok", kotlinx.serialization.json.JsonPrimitive(false))
+                    put("ok", JsonPrimitive(false))
                     put("error", "invalid arguments JSON: ${e.message}")
                 }.toString(),
                 providerId = "marketing-router",
@@ -153,9 +151,9 @@ class LlmBackedMarketingModelRouter(
         return MarketingModelRouter.ToolCallResponse(
             toolName = request.toolName,
             resultJson = buildJsonObject {
-                put("ok", result.ok)
-                put("output", sanitized)
-                put("durationMs", durationMs)
+                put("ok", JsonPrimitive(result.ok))
+                put("output", JsonPrimitive(sanitized))
+                put("durationMs", JsonPrimitive(durationMs))
             }.toString(),
             providerId = "marketing-router",
         )
