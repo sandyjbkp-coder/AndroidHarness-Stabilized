@@ -20,7 +20,7 @@ object InstrumentationExecutor {
                 stdout = stdout,
                 stderr = stderr,
                 durationMs = System.currentTimeMillis() - start,
-                passed = exit == 0 && stdout.contains("OK"),
+                state = if (exit == 0 && stdout.contains("OK")) ExecutionState.PASS else ExecutionState.FAIL,
             )
         } catch (e: Exception) {
             InstrumentationResult(
@@ -29,7 +29,7 @@ object InstrumentationExecutor {
                 stdout = "",
                 stderr = e.message ?: "Unknown error",
                 durationMs = System.currentTimeMillis() - start,
-                passed = false,
+                state = ExecutionState.ERROR,
             )
         }
     }
