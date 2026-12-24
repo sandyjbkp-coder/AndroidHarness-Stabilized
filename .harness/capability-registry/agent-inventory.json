@@ -1,0 +1,330 @@
+{
+  "version": "1.0",
+  "generated_at": "2026-09-03",
+  "discovery_source": "runtime_inspection_and_apk_analysis",
+  "agents": [
+    {
+      "agent_id": "bridge_module",
+      "name": "AndroidHarness Agent Bridge",
+      "description": "JSONL stdio communication layer that exposes Python Agent modules to the Kotlin application",
+      "category": "PYTHON_AGENT",
+      "source_module": "bridge",
+      "entry_point": "bridge_execution",
+      "input_schema": {
+        "operation": {"type": "string", "required": true},
+        "argv": {"type": "array", "required": false},
+        "requires_root": {"type": "boolean", "required": false},
+        "timeout": {"type": "integer", "required": false, "default": 30}
+      },
+      "output_schema": {
+        "ok": {"type": "boolean"},
+        "status": {"type": "string"},
+        "data": {"type": "dict"},
+        "error": {"type": "string"}
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["jsonl_protocol", "python3.14"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "available_operations": ["status", "session_init", "plan", "retrieve", "guard", "approve", "execute", "failure", "memory_save", "shutdown"]
+    },
+    {
+      "agent_id": "orchestrator",
+      "name": "Python Agent Orchestrator",
+      "description": "Drives the Agent lifecycle for a single task through structured workflow steps",
+      "category": "PYTHON_AGENT",
+      "source_module": "orchestrator",
+      "entry_point": "orchestrator_execution",
+      "input_schema": {
+        "agent_root": {"type": "string", "required": true},
+        "task": {"type": "string", "required": true},
+        "approval_callback": {"type": "dict", "required": false},
+        "root_authorized": {"type": "boolean", "required": false, "default": false},
+        "dry_run": {"type": "boolean", "required": false, "default": false}
+      },
+      "output_schema": {
+        "status_report": {"type": "object"},
+        "final_report": {"type": "object"},
+        "execution_results": {"type": "array"},
+        "memory_update": {"type": "object"}
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["environment_manager", "execution_engine", "failure_guard", "command_guard", "retrieval_guard", "memory_engine"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "lifecycle_steps": ["session_init", "task_plan", "retrieval_guard", "command_guard", "approval", "execution", "failure_guard", "verification", "memory_update", "final_report"]
+    },
+    {
+      "agent_id": "execution_engine",
+      "name": "Python Execution Engine",
+      "description": "Executes approved commands with structured args, timeouts, and retry budgets",
+      "category": "PYTHON_AGENT",
+      "source_module": "execution_engine",
+      "entry_point": "engine_execution",
+      "input_schema": {
+        "command": {"type": "string", "required": true},
+        "argv": {"type": "array", "required": true},
+        "requires_root": {"type": "boolean", "required": false},
+        "android_env": {"type": "boolean", "required": false, "default": false},
+        "timeout": {"type": "integer", "required": false, "default": 30}
+      },
+      "output_schema": {
+        "command": {"type": "string"},
+        "ok": {"type": "boolean"},
+        "status": {"type": "string"},
+        "exit_code": {"type": "integer"},
+        "stdout": {"type": "string"},
+        "stderr": {"type": "string"},
+        "duration_ms": {"type": "integer"}
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["command_guard", "budget_tracking"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "safe_commands": ["id", "pwd", "ls", "cat", "getprop", "uname"],
+      "requires_su": false
+    },
+    {
+      "agent_id": "failure_guard",
+      "name": "Python Failure Guard",
+      "description": "Analyzes failures, generates hypotheses, and recommends fixes with approval requirements",
+      "category": "PYTHON_AGENT",
+      "source_module": "failure_guard",
+      "entry_point": "failure_guard_analysis",
+      "input_schema": {
+        "failed_operation": {"type": "string", "required": true},
+        "exit_code": {"type": "integer", "required": false},
+        "stdout": {"type": "string", "required": false},
+        "stderr": {"type": "string", "required": false}
+      },
+      "output_schema": {
+        "failure_type": {"type": "string"},
+        "hypotheses": {"type": "array"},
+        "recommended_fixes": {"type": "array"},
+        "requires_approval": {"type": "boolean"},
+        "retry_budget_available": {"type": "boolean"}
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["failure_type_taxonomy", "repair_playbook"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "failure_types": ["PERMISSION", "MISSING_DEPENDENCY", "WRONG_PATH", "WRONG_SYNTAX", "RATE_LIMIT", "TIMEOUT", "NETWORK", "CONFIGURATION", "VALIDATION", "TRANSIENT", "PERMANENT", "UNKNOWN"]
+    },
+    {
+      "agent_id": "memory_engine",
+      "name": "Python Memory Engine",
+      "description": "Maintains session memory, device context, project context, and retry history",
+      "category": "PYTHON_AGENT",
+      "source_module": "memory_engine",
+      "entry_point": "memory_operation",
+      "input_schema": {
+        "operation": {"type": "string", "required": true},
+        "key": {"type": "string", "required": true},
+        "value": {"type": "string", "required": false}
+      },
+      "output_schema": {
+        "success": {"type": "boolean"},
+        "session_data": {"type": "object"},
+        "memory_snapshot": {"type": "string"},
+        "error": {"type": "string"}
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["persistent_memory_storage", "jsonl_bridge"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    },
+    {
+      "agent_id": "command_guard",
+      "name": "Python Command Guard",
+      "description": "Validates command structure, executable availability, environment, dependencies, and safety policies before execution",
+      "category": "PYTHON_AGENT",
+      "source_module": "command_guard",
+      "entry_point": "command_guard_validation",
+      "input_schema": {
+        "command": {"type": "string", "required": true},
+        "argv": {"type": "array", "required": true}
+      },
+      "output_schema": {
+        "valid": {"type": "boolean"},
+        "problems": {"type": "array"},
+        "resolved_path": {"type": "string"},
+        "safety_policy": {"type": "boolean"}
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["executable_lookup", "path_validation", "shell_metacharacter_check"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    },
+    {
+      "agent_id": "retrieval_guard",
+      "name": "Python Retrieval Guard",
+      "description": "Guards execution by retrieving relevant history and knowledge, providing recommendations only",
+      "category": "PYTHON_AGENT",
+      "source_module": "retrieval_guard",
+      "entry_point": "retrieval_guard_check",
+      "input_schema": {
+        "session_context": {"type": "object", "required": true},
+        "command": {"type": "string", "required": true}
+      },
+      "output_schema": {
+        "relevant_history": {"type": "array"},
+        "matching_patterns": {"type": "array"},
+        "preventive_fixes": {"type": "array"},
+        "retry_budget_check": {"type": "boolean"}
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["failure_log", "command_log", "session_memory"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    },
+    {
+      "agent_id": "session_module",
+      "name": "Python Session Module",
+      "description": "Initializes agent session, loads identity and context, creates session ID",
+      "category": "PYTHON_AGENT",
+      "source_module": "session",
+      "entry_point": "session_init",
+      "input_schema": {
+        "identity": {"type": "dict", "required": false},
+        "user_preferences": {"type": "dict", "required": false},
+        "device_context": {"type": "dict", "required": false},
+        "project_context": {"type": "dict", "required": false}
+      },
+      "output_schema": {
+        "session_context": {"type": "object"},
+        "session_id": {"type": "string"},
+        "status": {"type": "string"}
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["environment_detection", "device_context_capture"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    },
+    {
+      "agent_id": "status_module",
+      "name": "Python Agent Status",
+      "description": "Produces diagnostic reports covering all agent components with PASS/WARN/FAIL per component",
+      "category": "PYTHON_AGENT",
+      "source_module": "status",
+      "entry_point": "status_report_generation",
+      "input_schema": {
+        "module_results": {"type": "object", "required": true}
+      },
+      "output_schema": {
+        "status_report": {"type": "object"},
+        "overall_status": {"type": "string"},
+        "component_statuses": {"type": "array"}
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["per_component_status"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    },
+    {
+      "agent_id": "env_manager",
+      "name": "Python Environment Manager",
+      "description": "Resolves actual installation paths, validates environment variables, detects available tools and chroot context",
+      "category": "PYTHON_AGENT",
+      "source_module": "env_manager",
+      "entry_point": "environment_resolution",
+      "input_schema": {
+        "agent_root": {"type": "string", "required": false}
+      },
+      "output_schema": {
+        "resolved_environment": {"type": "object"},
+        "available_tools": {"type": "object"},
+        "validation_errors": {"type": "array"},
+        "context_properties": {"type": "object"}
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["path_detection", "tool_availability_check"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    },
+    {
+      "agent_id": "planner",
+      "name": "Python Task Planner",
+      "description": "Understands requested tasks, breaks into logical steps, identifies dependencies and risks, produces execution plan",
+      "category": "PYTHON_AGENT",
+      "source_module": "planner",
+      "entry_point": "task_planning",
+      "input_schema": {
+        "task_description": {"type": "string", "required": true},
+        "dependencies": {"type": "array", "required": false},
+        "risks": {"type": "array", "required": false}
+      },
+      "output_schema": {
+        "execution_plan": {"type": "object"},
+        "plan_id": {"type": "string"},
+        "steps": {"type": "array"},
+        "risks_identified": {"type": "array"}
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["task_breakdown", "dependency_analysis", "risk_assessment"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    },
+    {
+      "agent_id": "cli_module",
+      "name": "Python CLI Module",
+      "description": "CLI interface for Python agent operations",
+      "category": "PYTHON_AGENT",
+      "source_module": "cli",
+      "entry_point": "cli_execution",
+      "input_schema": {
+        "command": {"type": "string", "required": true},
+        "args": {"type": "array", "required": false}
+      },
+      "output_schema": {
+        "command_output": {"type": "string"},
+        "exit_code": {"type": "integer"},
+        "status": {"type": "string"}
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["command_line_interface", "input_output_handling"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    }
+  ],
+  "metadata": {
+    "total_agents": 14,
+    "executable_agents": 14,
+    "discovery_date": "2026-09-03"
+  }
+}
