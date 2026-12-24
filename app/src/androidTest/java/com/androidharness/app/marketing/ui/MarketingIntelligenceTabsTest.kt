@@ -26,7 +26,7 @@ class MarketingIntelligenceTabsTest {
 
     private fun collectTexts(root: View, out: MutableList<String>, depth: Int) {
         if (depth > 60) return
-        val text = root.text?.toString()
+        val text = (root as? android.widget.TextView)?.text?.toString()
         val desc = root.contentDescription?.toString()
         if (!text.isNullOrBlank()) out += text
         if (!desc.isNullOrBlank()) out += desc
