@@ -143,6 +143,8 @@ jobs:
             echo "TEST APK: $(ls -la "$TEST_APK_PATH" 2>/dev/null || echo MISSING)"
             test -s "$APK_PATH" || { echo "ERROR: main APK not found"; exit 1; }
             test -s "$TEST_APK_PATH" || { echo "ERROR: test APK not found"; exit 1; }
+            adb start-server
+            adb wait-for-device
             adb install -r "$APK_PATH"
             adb install -r "$TEST_APK_PATH"
             timeout 600 adb shell am instrument -w -r \
