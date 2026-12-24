@@ -30,10 +30,10 @@ class MarketingIntelligenceTabsTest {
         val desc = root.contentDescription?.toString()
         if (!text.isNullOrBlank()) out += text
         if (!desc.isNullOrBlank()) out += desc
-        val childCount = root.childCount
+        val childCount = (root as? android.view.ViewGroup)?.childCount ?: 0
         for (i in 0 until childCount) {
             try {
-                val child = root.getChildAt(i)
+                val child = (root as? android.view.ViewGroup)?.getChildAt(i) ?: continue
                 collectTexts(child, out, depth + 1)
             } catch (_: Exception) {
                 // ignore children that cannot be traversed
