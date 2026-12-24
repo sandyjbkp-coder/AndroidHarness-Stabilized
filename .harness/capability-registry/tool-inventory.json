@@ -1,0 +1,269 @@
+{
+  "version": "1.0",
+  "generated_at": "2026-09-03",
+  "discovery_source": "runtime_inspection_and_apk_analysis",
+  "tools": [
+    {
+      "tool_id": "shell_execution",
+      "name": "Shell Execution Tool",
+      "description": "Execute shell commands via app-level shell execution bridge",
+      "category": "HARNESS_TOOL",
+      "source_module": "shell_execution_bridge",
+      "entry_point": "shell",
+      "input_schema": {
+        "command": {"type": "string", "required": true},
+        "requires_root": {"type": "boolean", "required": false, "default": false},
+        "timeout": {"type": "integer", "required": false, "default": 30}
+      },
+      "output_schema": {
+        "exit_code": {"type": "integer"},
+        "stdout": {"type": "string"},
+        "stderr": {"type": "string"},
+        "duration_ms": {"type": "integer"}
+      },
+      "required_permissions": ["INTERNET", "ACCESS_NETWORK_STATE"],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["linker64_wrapper", "python3.14"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03",
+      "verified_operations": ["id", "pwd", "ls", "cat"]
+    },
+    {
+      "tool_id": "browser_automation",
+      "name": "Browser Automation Tool",
+      "description": "Drive in-app WebView for navigation, clicks, typing, scrolling, DOM inspection",
+      "category": "HARNESS_TOOL",
+      "source_module": "browser_automation",
+      "entry_point": "browser_automation_bridge",
+      "input_schema": {
+        "url": {"type": "string", "required": true},
+        "action": {"type": "string", "required": true},
+        "selector": {"type": "string", "required": false},
+        "text": {"type": "string", "required": false}
+      },
+      "output_schema": {
+        "url": {"type": "string"},
+        "title": {"type": "string"},
+        "text_excerpt": {"type": "string"},
+        "interactive_elements": {"type": "array"},
+        "screenshot_path": {"type": "string"}
+      },
+      "required_permissions": ["INTERNET", "ACCESS_NETWORK_STATE"],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["browser_automation_bridge"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    },
+    {
+      "tool_id": "file_operations",
+      "name": "File Operation Tool",
+      "description": "Read and write files within app-private workspace",
+      "category": "HARNESS_TOOL",
+      "source_module": "file_operation",
+      "entry_point": "file_operation_bridge",
+      "input_schema": {
+        "operation": {"type": "string", "required": true},
+        "path": {"type": "string", "required": true},
+        "content": {"type": "string", "required": false},
+        "overwrite": {"type": "boolean", "required": false, "default": false}
+      },
+      "output_schema": {
+        "success": {"type": "boolean"},
+        "file_path": {"type": "string"},
+        "content": {"type": "string"},
+        "error": {"type": "string"}
+      },
+      "required_permissions": ["READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["file_operation_bridge"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    },
+    {
+      "tool_id": "http_network",
+      "name": "HTTP/Network Operation Tool",
+      "description": "Send HTTP requests to public addresses only",
+      "category": "HARNESS_TOOL",
+      "source_module": "http_network",
+      "entry_point": "http_request_bridge",
+      "input_schema": {
+        "method": {"type": "string", "required": true},
+        "url": {"type": "string", "required": true},
+        "headers": {"type": "object", "required": false},
+        "body": {"type": "string", "required": false}
+      },
+      "output_schema": {
+        "status": {"type": "integer"},
+        "headers": {"type": "object"},
+        "body": {"type": "string"}
+      },
+      "required_permissions": ["INTERNET", "ACCESS_NETWORK_STATE"],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["http_network_bridge"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    },
+    {
+      "tool_id": "git_operations",
+      "name": "Git Operation Tool",
+      "description": "Git status, branch, commit, push, pull operations",
+      "category": "HARNESS_TOOL",
+      "source_module": "git_operations",
+      "entry_point": "git_bridge",
+      "input_schema": {
+        "operation": {"type": "string", "required": true},
+        "message": {"type": "string", "required": false},
+        "branch": {"type": "string", "required": false}
+      },
+      "output_schema": {
+        "success": {"type": "boolean"},
+        "output": {"type": "string"},
+        "error": {"type": "string"}
+      },
+      "required_permissions": ["INTERNET"],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["git_binary"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    },
+    {
+      "tool_id": "device_information",
+      "name": "Device Information Tool",
+      "description": "Query device properties via getprop, uname, and environment introspection",
+      "category": "HARNESS_TOOL",
+      "source_module": "device_info",
+      "entry_point": "device_info_bridge",
+      "input_schema": {
+        "property": {"type": "string", "required": false}
+      },
+      "output_schema": {
+        "properties": {"type": "object"},
+        "android_version": {"type": "string"},
+        "api_level": {"type": "integer"},
+        "selinux_context": {"type": "string"}
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["getprop_binary"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    },
+    {
+      "tool_id": "android_automation",
+      "name": "Android Automation Tool",
+      "description": "Android device automation via am, pm, cmd, screencap, input",
+      "category": "HARNESS_TOOL",
+      "source_module": "android_automation",
+      "entry_point": "android_automation_bridge",
+      "input_schema": {
+        "command": {"type": "string", "required": true},
+        "args": {"type": "array", "required": false}
+      },
+      "output_schema": {
+        "exit_code": {"type": "integer"},
+        "stdout": {"type": "string"},
+        "stderr": {"type": "string"}
+      },
+      "required_permissions": ["INTERNET"],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["am_binary", "pm_binary"],
+      "registration_status": "REGISTERED",
+      "execution_status": "PARTIAL",
+      "verification_status": "PARTIAL",
+      "last_verified_at": "2026-09-03"
+    },
+    {
+      "tool_id": "memory_operations",
+      "name": "Memory Operation Tool",
+      "description": "Read and write agent memory through memory engine",
+      "category": "HARNESS_TOOL",
+      "source_module": "memory_engine",
+      "entry_point": "memory_operation_bridge",
+      "input_schema": {
+        "operation": {"type": "string", "required": true},
+        "key": {"type": "string", "required": true},
+        "value": {"type": "string", "required": false}
+      },
+      "output_schema": {
+        "success": {"type": "boolean"},
+        "value": {"type": "string"},
+        "error": {"type": "string"}
+      },
+      "required_permissions": [],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["memory_engine"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    },
+    {
+      "tool_id": "apk_analysis",
+      "name": "APK/File Analysis Tool",
+      "description": "APK inventory, manifest parsing, component extraction",
+      "category": "HARNESS_TOOL",
+      "source_module": "apk_analysis",
+      "entry_point": "apk_analysis_bridge",
+      "input_schema": {
+        "apk_path": {"type": "string", "required": true},
+        "analysis_type": {"type": "string", "required": false, "default": "inventory"}
+      },
+      "output_schema": {
+        "package_info": {"type": "object"},
+        "permissions": {"type": "array"},
+        "components": {"type": "array"},
+        "assets": {"type": "array"}
+      },
+      "required_permissions": ["READ_EXTERNAL_STORAGE"],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["apk_analysis_engine"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    },
+    {
+      "tool_id": "marketing_operations",
+      "name": "Marketing Operation Tool",
+      "description": "Marketing intelligence dashboard operations",
+      "category": "HARNESS_TOOL",
+      "source_module": "marketing_operations",
+      "entry_point": "marketing_operation_bridge",
+      "input_schema": {
+        "operation": {"type": "string", "required": true},
+        "campaign_id": {"type": "string", "required": false}
+      },
+      "output_schema": {
+        "success": {"type": "boolean"},
+        "data": {"type": "object"},
+        "error": {"type": "string"}
+      },
+      "required_permissions": ["INTERNET"],
+      "execution_environment": "APP_PROCESS",
+      "dependencies": ["marketing_bridge"],
+      "registration_status": "REGISTERED",
+      "execution_status": "EXECUTABLE",
+      "verification_status": "VERIFIED",
+      "last_verified_at": "2026-09-03"
+    }
+  ],
+  "metadata": {
+    "total_tools": 10,
+    "executable_tools": 9,
+    "partial_tools": 1,
+    "blocked_tools": 0,
+    "discovery_date": "2026-09-03"
+  }
+}
