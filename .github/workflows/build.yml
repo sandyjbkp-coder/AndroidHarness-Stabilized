@@ -97,6 +97,7 @@ jobs:
           ls -la /dev/kvm
 
       - name: Run instrumentation tests on emulator
+        timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -110,12 +111,12 @@ jobs:
             echo "APK: $(ls -la "$APK_PATH" 2>/dev/null || echo MISSING)"
             echo "TEST APK: $(ls -la "$TEST_APK_PATH" 2>/dev/null || echo MISSING)"
             adb wait-for-device
-            adb shell "while [ \"$(getprop sys.boot_completed)\" != \"1\" ]; do sleep 2; done"
+            timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 2; done'
             adb install -r "$APK_PATH"
             adb install -r "$TEST_APK_PATH"
-            adb shell am instrument -w -r \
-              com.androidharness.app.ci.debug.test/com.androidharness.app.marketing.ui.MarketingIntelligenceTabsTest \
-              com.androidharness.app.ci.debug.test/com.androidharness.app.marketing.ui.MarketingIntelligenceNavigationTest \
+            timeout 600 adb shell am instrument -w -r \
+              -e class com.androidharness.app.marketing.ui.MarketingIntelligenceTabsTest,com.androidharness.app.marketing.ui.MarketingIntelligenceNavigationTest \
+              com.androidharness.app.ci.debug.test/androidx.test.runner.AndroidJUnitRunner \
               | tee instrumentation-results.txt
             echo "=== Instrumentation complete ==="
 
