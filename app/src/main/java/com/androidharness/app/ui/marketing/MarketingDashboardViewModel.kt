@@ -14,6 +14,10 @@ import com.androidharness.app.marketing.database.MarketingRecommendation
 import com.androidharness.app.marketing.database.MarketingReport
 import com.androidharness.app.marketing.database.MarketingRepository
 import com.androidharness.app.marketing.database.MarketingSyncQueueItem
+import com.androidharness.app.marketing.intelligence.CampaignAutomationEngine
+import com.androidharness.app.marketing.intelligence.CampaignIntelligenceEngine
+import com.androidharness.app.marketing.intelligence.LeadIntelligenceEngine
+import com.androidharness.app.marketing.intelligence.ReportingEngine
 import com.androidharness.app.marketing.integrations.ConnectorDiagnostic
 import com.androidharness.app.marketing.integrations.ConnectorRegistry
 import com.androidharness.app.marketing.integrations.MetaSyncService
@@ -62,6 +66,14 @@ data class MarketingUiState(
     val metaSyncRunning: Boolean = false,
     val metaSyncResult: String? = null,
     val metaSyncError: String? = null,
+    /** Phase 4: Campaign intelligence results. */
+    val intelligence: String? = null,
+    /** Phase 4: Lead intelligence results. */
+    val leadIntelligence: String? = null,
+    /** Phase 4: Generated reports list. */
+    val reportsList: List<MarketingReport> = emptyList(),
+    /** Phase 4: Automation workflow executions. */
+    val automationExecutions: List<String> = emptyList(),
 )
 
 /**
@@ -72,7 +84,27 @@ class MarketingDashboardViewModel(
     private val repo: MarketingRepository,
     private val connectors: ConnectorRegistry,
     private val engine: MarketingAgentEngine = MarketingModule.agentEngine(repo),
+    private val workspaceManager: com.androidharness.app.workspace.WorkspaceManager? = null,
+    private val appContext: android.content.Context? = null,
 ) : ViewModel() {
+
+    private val campaignIntel = CampaignIntelligenceEngine(repo)
+    private val leadIntel = LeadIntelligenceEngine(repo)
+    private val automation = CampaignAutomationEngine(repo).apply {
+        defaultWorkflows().forEach { registerWorkflow(it) }
+    }
+    private var reporting: ReportingEngine? = null
+
+    init {
+        workspaceManager?.let { mgr ->
+            viewModelScope.launch {
+                try {
+                    val fs = mgr.currentOnce()
+                    reporting = ReportingEngine(repo, fs, appContext)
+                } catch (_: Exception) { Unit }
+            }
+        }
+    }
 
     private val _state = MutableStateFlow(MarketingUiState())
     val state: StateFlow<MarketingUiState> = _state.asStateFlow()
@@ -240,6 +272,148 @@ class MarketingDashboardViewModel(
     fun generateReport(kind: String) = busy("Reporter generating…") {
         engine.runMarketingReporter(_state.value.includeDemo, kind)
     }
+
+    // ==================== Phase 4: Campaign Intelligence ====================
+
+    fun runCampaignIntelligence() = busy("Campaign Intelligence analyzing…") {
+        viewModelScope.launch {
+            try {
+                val result = campaignIntel.accountIntelligence(includeDemo = _state.value.includeDemo)
+                val summary = buildString {
+                    appendLine("Account: ${result.accountId}")
+                    appendLine("Campaigns: ${result.campaigns.size}")
+                    appendLine("Total Spend: ${"%.2f".format(result.totalSpend)}")
+                    appendLine("Impressions: ${result.totalImpressions}")
+                    appendLine("Clicks: ${result.totalClicks}")
+                    appendLine("Conversions: ${result.totalConversions}")
+                    appendLine("Leads: ${result.totalLeads}")
+                    appendLine("Blended CPL: ${result.blendedCpl?.let { "%.2f".format(it) } ?: "n/a"}")
+                    appendLine()
+                    appendLine("Underperforming (${result.underperforming.size}):")
+                    result.underperforming.forEach { c ->
+                        appendLine("  - ${c.campaign.name}: score=${c.health.score} (${c.health.classification})")
+                        c.anomalies.forEach { a -> appendLine("      [${a.severity}] ${a.description}") }
+                    }
+                    appendLine()
+                    appendLine("Strong (${result.strong.size}):")
+                    result.strong.forEach { c ->
+                        appendLine("  - ${c.campaign.name}: score=${c.health.score} (${c.health.classification})")
+                    }
+                }
+                _state.value = _state.value.copy(intelligence = summary.toString())
+                // Persist recommendations
+                try {
+                    campaignIntel.persistRecommendations(
+                        result.campaigns.filter { it.recommendations.isNotEmpty() }
+                    )
+                    refresh()
+                } catch (_: Exception) { Unit }
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(error = "Campaign Intelligence failed: ${e.message}")
+            }
+        }
+    }
+
+    // ==================== Phase 4: Lead Intelligence ====================
+
+    fun runLeadIntelligenceV2() = busy("Lead Intelligence analyzing…") {
+        viewModelScope.launch {
+            try {
+                val result = leadIntel.analyze(includeDemo = _state.value.includeDemo)
+                val summary = buildString {
+                    appendLine("Total Leads: ${result.totalLeads}")
+                    appendLine("Hot: ${result.hotCount} | Warm: ${result.warmCount} | Cold: ${result.coldCount}")
+                    appendLine("Qualified: ${result.qualifiedCount}")
+                    appendLine("Unreachable: ${result.unreachableCount}")
+                    appendLine("Avg Score: ${"%.1f".format(result.blendedAvgScore)}")
+                    appendLine()
+                    appendLine("Follow-up priorities:")
+                    result.followUpPriorities.take(10).forEach { p ->
+                        appendLine("  - ${p.name} (${p.tier}, score=${p.score}) — ${p.priority}")
+                        appendLine("    ${p.source} | ${p.phone.takeIf { it.isNotBlank() } ?: p.email}")
+                    }
+                }
+                _state.value = _state.value.copy(leadIntelligence = summary.toString())
+                refresh()
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(error = "Lead Intelligence failed: ${e.message}")
+            }
+        }
+    }
+
+    // ==================== Phase 4: Reporting Engine ====================
+
+    fun generateWorkspaceReport(type: String) = busy("Generating report…") {
+        viewModelScope.launch {
+            val rep = reporting ?: run {
+                _state.value = _state.value.copy(error = "Reporting engine not initialized — workspace not set")
+                return@viewModelScope.launch
+            }
+            try {
+                val generated = when (type.lowercase()) {
+                    "campaign" -> {
+                        val c = _state.value.campaigns.firstOrNull()
+                        if (c == null) throw IllegalStateException("No campaigns available")
+                        rep.campaignReport(c.id)
+                    }
+                    "leads" -> rep.leadReport(includeDemo = _state.value.includeDemo)
+                    "performance" -> rep.performanceReport(includeDemo = _state.value.includeDemo)
+                    else -> rep.summaryReport(includeDemo = _state.value.includeDemo)
+                }
+                _state.value = _state.value.copy(
+                    reportsList = snapshot(repo.reports(false), emptyList()),
+                    error = null,
+                )
+                // Surface result
+                _state.value = _state.value.copy(
+                    intelligence = "Report generated: ${generated.title}\nSaved to workspace: ${generated.workspacePath}\nRoom row: ${generated.roomRowId}",
+                )
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(error = "Report generation failed: ${e.message}")
+            }
+        }
+    }
+
+    // ==================== Phase 4: Campaign Automation ====================
+
+    fun listWorkflows(): List<String> =
+        automation.listWorkflows().map { "• ${it.name} (${it.objective}, budget=${it.dailyBudgetMinor})" }
+
+    fun executeWorkflow(workflowName: String, campaignName: String, accountId: String) = busy("Executing workflow…") {
+        viewModelScope.launch {
+            try {
+                val wf = automation.listWorkflows().firstOrNull { it.name == workflowName }
+                    ?: throw IllegalArgumentException("Unknown workflow: $workflowName")
+                val id = wf.substringAfter("• ").substringBefore(" (")
+                val result = automation.executeWorkflow(id, campaignName, accountId)
+                _state.value = _state.value.copy(
+                    automationExecutions = listExecutionsStrings(),
+                    error = null,
+                )
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(error = "Workflow execution failed: ${e.message}")
+            }
+        }
+    }
+
+    fun listExecutionsStrings(): List<String> =
+        automation.listExecutions().map {
+            "[${it.status}] ${it.workflowName} — ${it.error ?: "ok"}"
+        }
+
+    fun retryFailedExecution(executionId: String) = busy("Recovering execution…") {
+        viewModelScope.launch {
+            try {
+                automation.retryExecution(executionId)
+                _state.value = _state.value.copy(automationExecutions = listExecutionsStrings())
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(error = "Retry failed: ${e.message}")
+            }
+        }
+    }
+
+    private fun snapshot(flow: kotlinx.coroutines.flow.Flow<List<MarketingReport>>, fallback: List<MarketingReport>): List<MarketingReport> =
+        runCatching { withTimeoutOrNull(8_000L) { flow.first() } ?: fallback }.getOrDefault(fallback)
 
     /** Phase 2: natural-language agent workflow entry point. */
     fun runAgent(requestText: String, includeDemo: Boolean = false) {

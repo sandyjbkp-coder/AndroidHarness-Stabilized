@@ -188,7 +188,7 @@ class AppContainer(val appContext: Context) {
             settings = settings,
             providers = com.androidharness.app.data.ProviderRepository(appContext, keys),
             toolRegistry = registry,
-            workspace = workspace,
+            workspaceManager = workspace,
         )
         com.androidharness.app.marketing.core.MarketingModule.bindToolRegistry(registry)
     }

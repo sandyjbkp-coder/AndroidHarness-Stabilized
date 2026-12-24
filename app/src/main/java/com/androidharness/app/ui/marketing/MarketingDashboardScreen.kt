@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,7 +41,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+    import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -462,7 +465,7 @@ private fun CampaignsTab(state: MarketingUiState, vm: MarketingDashboardViewMode
             SectionCard("Meta Account & Sync") {
                 Column {
                     val metaConn = state.diagnostics.firstOrNull { it.connectorId == "meta" }
-                    Row(verticalAlignment = androidx.compose.foundation.layout.Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Meta: ", style = MaterialTheme.typography.bodySmall)
                         Text(
                             if (metaConn?.state == ConnectorState.CONNECTED) "CONNECTED" else "NOT CONNECTED",
@@ -599,11 +602,27 @@ private fun ReportsTab(state: MarketingUiState, vm: MarketingDashboardViewModel)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { vm.generateReport("weekly") }) { Text("Weekly") }
                     OutlinedButton(onClick = { vm.generateReport("daily") }) { Text("Daily") }
+                    OutlinedButton(onClick = { vm.generateWorkspaceReport("performance") }) { Text("Performance") }
+                    OutlinedButton(onClick = { vm.generateWorkspaceReport("leads") }) { Text("Leads") }
                 }
                 state.busyMessage?.let { Spacer(Modifier.height(8.dp)); Text(it, style = MaterialTheme.typography.bodySmall) }
+                state.intelligence?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Intelligence: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                state.leadIntelligence?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Leads: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
-        if (state.reports.isEmpty()) {
+        if (state.reportsList.isNotEmpty()) {
+            item { SectionCard("Saved Reports") {
+                items(state.reportsList, key = { it.rowId }) { r ->
+                    ReportRow(r)
+                }
+            }}
+        } else if (state.reports.isEmpty()) {
             item { EmptyState("No reports yet", "Generated markdown reports are stored locally and listed here.") }
         } else {
             items(state.reports, key = { it.rowId }) { r ->
@@ -634,7 +653,10 @@ private fun AgentsTab(state: MarketingUiState, vm: MarketingDashboardViewModel) 
         Triple("SEO Strategist", "Keyword intent + KB coverage (see SEO tab)", { vm.runSeo(listOf("best btech college india", "mba fees")) }),
         Triple("Creative Analyst", "Headline/CTA heuristics (see Creative tab)", { vm.runCreative("Sample", "Admissions open 2027 — apply now for scholarship test?", "") }),
         Triple("Lead Intelligence", "Scores every lead 0–100, flags hot leads", { vm.runLeadIntelligence() }),
+        Triple("Campaign Intelligence", "Trend/anomaly analysis + recommendations", { vm.runCampaignIntelligence() }),
+        Triple("Lead Intelligence V2", "Source/campaign patterns + follow-up priorities", { vm.runLeadIntelligenceV2() }),
         Triple("Marketing Reporter", "Persists a weekly markdown report", { vm.generateReport("weekly") }),
+        Triple("Workspace Report", "JSON+Markdown report saved to workspace", { vm.generateWorkspaceReport("performance") }),
     )
 
     var agentPrompt by remember { mutableStateOf("") }
@@ -688,11 +710,13 @@ private fun AgentsTab(state: MarketingUiState, vm: MarketingDashboardViewModel) 
                         Spacer(Modifier.height(8.dp))
                         Text("Result: $result", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                     }
-                }
-            }
-        }
+                }  // close Column
+            }  // close SectionCard
+        }  // close item
 
-        Spacer(Modifier.height(12.dp))
+        item {
+            Spacer(Modifier.height(12.dp))
+        }
 
         item {
             Text(

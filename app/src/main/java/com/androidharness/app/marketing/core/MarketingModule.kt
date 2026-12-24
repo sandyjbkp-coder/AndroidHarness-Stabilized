@@ -42,7 +42,7 @@ object MarketingModule {
         settings: com.androidharness.app.data.SettingsRepository,
         providers: com.androidharness.app.data.ProviderRepository,
         toolRegistry: com.androidharness.app.tools.ToolRegistry? = null,
-        workspace: com.androidharness.app.workspace.WorkspaceFs? = null,
+        workspaceManager: com.androidharness.app.workspace.WorkspaceManager? = null,
     ) {
         modelRouter = LlmBackedMarketingModelRouter(
             providerResolver = {
@@ -57,7 +57,7 @@ object MarketingModule {
                 Triple(com.androidharness.app.llm.ProviderFactory.create(config), config, apiKey)
             },
             toolRegistry = toolRegistry,
-            workspace = workspace,
+            workspaceManager = workspaceManager,
         )
     }
 

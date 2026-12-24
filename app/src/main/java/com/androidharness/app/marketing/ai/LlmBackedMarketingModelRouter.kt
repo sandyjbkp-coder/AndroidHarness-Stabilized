@@ -11,11 +11,9 @@ import com.androidharness.app.tools.ToolRegistry
 import com.androidharness.app.tools.ToolResult
 import com.androidharness.app.workspace.WorkspaceFs
 import kotlinx.coroutines.flow.first
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
@@ -41,8 +39,17 @@ import kotlinx.serialization.json.JsonPrimitive
 class LlmBackedMarketingModelRouter(
     private val providerResolver: suspend () -> Triple<LlmProvider, ProviderConfig, String>?,
     private val toolRegistry: ToolRegistry? = null,
-    private val workspace: WorkspaceFs? = null,
+    private val workspaceManager: com.androidharness.app.workspace.WorkspaceManager? = null,
 ) : MarketingModelRouter {
+
+    /** Lazily resolves the current [WorkspaceFs] from [workspaceManager] on first tool call. */
+    private var _workspace: WorkspaceFs? = null
+    private suspend fun workspace(): WorkspaceFs {
+        if (_workspace != null) return _workspace!!
+        val mgr = workspaceManager ?: throw IllegalStateException("marketing router has no WorkspaceManager wired")
+        _workspace = mgr.currentOnce()
+        return _workspace!!
+    }
 
     private val _attemptedToolCalls = mutableListOf<MarketingModelRouter.ToolCallRequest>()
     val attemptedToolCalls: List<MarketingModelRouter.ToolCallRequest> get() = _attemptedToolCalls.toList()
@@ -120,20 +127,20 @@ class LlmBackedMarketingModelRouter(
 
         // Parse and validate arguments; invalid JSON is a structured error.
         val args = try {
-            Json.decodeFromString<kotlinx.serialization.json.JsonObject>(request.argumentsJson)
+            kotlinx.serialization.json.Json.decodeFromString<kotlinx.serialization.json.JsonObject>(request.argumentsJson)
         } catch (e: Exception) {
             return MarketingModelRouter.ToolCallResponse(
                 toolName = request.toolName,
                 resultJson = buildJsonObject {
                     put("ok", JsonPrimitive(false))
-                    put("error", "invalid arguments JSON: ${e.message}")
+                    put("error", JsonPrimitive("invalid arguments JSON: ${e.message}"))
                 }.toString(),
                 providerId = "marketing-router",
             )
         }
 
         val ctx = ToolContext(
-            workspace = workspace ?: throw IllegalStateException("marketing router has no WorkspaceFs"),
+            workspace = workspace(),
             sandboxOff = false,
             sessionId = "marketing-agent",
         )

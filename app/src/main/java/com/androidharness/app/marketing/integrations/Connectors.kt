@@ -1141,9 +1141,9 @@ private class NullMarketingDao : com.androidharness.app.marketing.database.Marke
     override suspend fun dailyMetricsFor(campaignId: String) = emptyList<com.androidharness.app.marketing.database.MarketingMetric>()
     override fun recentMetricsFlow(includeDemo: Boolean, limit: Int) = kotlinx.coroutines.flow.flowOf(emptyList<com.androidharness.app.marketing.database.MarketingMetric>())
     override suspend fun upsertMetric(m: com.androidharness.app.marketing.database.MarketingMetric) {}
-        override suspend fun metricsCountForAccount(accountId: String): Int = 0
+    override suspend fun metricsCountForAccount(accountId: String): Int = 0
     override suspend fun dailyMetricsCountForAccount(accountId: String): Int = 0
-override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
+    override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
     override suspend fun upsertMetrics(m: List<com.androidharness.app.marketing.database.MarketingMetric>) {}
     override suspend fun deleteMetric(campaignId: String, date: String) {}
     override fun leadsFlow(includeDemo: Boolean, limit: Int) = kotlinx.coroutines.flow.flowOf(emptyList<com.androidharness.app.marketing.database.MarketingLead>())
@@ -1193,6 +1193,12 @@ override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
     override suspend fun insertToolCallRecord(record: com.androidharness.app.marketing.database.ToolCallRecord): Long = 0L
     override suspend fun getToolCallRecord(rowId: Long): com.androidharness.app.marketing.database.ToolCallRecord? = null
     override suspend fun getRecentToolCallRecords(limit: Int): List<com.androidharness.app.marketing.database.ToolCallRecord> = emptyList()
+
+    // ---- agent execution history (Phase 10.2) ----
+    override fun getAgentExecutionsFlow(): kotlinx.coroutines.flow.Flow<List<com.androidharness.app.marketing.database.AgentExecution>> =
+        kotlinx.coroutines.flow.flowOf(emptyList())
+    override suspend fun insertAgentExecution(record: com.androidharness.app.marketing.database.AgentExecution): Long = 0L
+    override suspend fun getAgentExecution(rowId: Long): com.androidharness.app.marketing.database.AgentExecution? = null
 
     // ---- diagnostics (Phase 10.2) ----
     override suspend fun insertMarketingDiagnostics(d: com.androidharness.app.marketing.database.MarketingDiagnosticsEntity): Long = 0L

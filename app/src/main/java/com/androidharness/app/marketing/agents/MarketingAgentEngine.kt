@@ -16,6 +16,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import java.text.Normalizer
 import java.util.Locale
@@ -543,7 +544,7 @@ class MarketingAgentEngine(
                 )
                 "META_CAMPAIGN_OPS" -> executeOrFallback(
                     toolName = "marketing_meta_ops",
-                    args = buildJsonObject { put("op", "list_adsets") }.toString(),
+                    args = buildJsonObject { put("op", JsonPrimitive("list_adsets")) }.toString(),
                     fallback = runDeterministicFallback(normalized, request.includeDemo),
                 )
                 else -> {
@@ -639,7 +640,7 @@ class MarketingAgentEngine(
 
     /** Route a normalized user request to a capability name. */
     private fun routeRequest(normalized: String): String {
-        val words = setOf(normalized.split(Regex("[^a-z0-9]+")))
+        val words = normalized.split(Regex("[^a-z0-9]+")).toSet()
         when {
             words.any { it in setOf("report", "weekly", "digest", "generate report", "marketing report") } ->
                 return "REPORT_GENERATION"

@@ -23,6 +23,8 @@ fun marketingViewModelFactory(container: AppContainer): ViewModelProvider.Factor
                 repo = container.marketing,
                 connectors = connectors,
                 engine = MarketingModule.agentEngine(container.marketing),
+                workspaceManager = container.workspace,
+                appContext = container.appContext,
             ) as T
         }
     }
