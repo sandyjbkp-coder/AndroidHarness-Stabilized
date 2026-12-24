@@ -147,11 +147,40 @@ jobs:
             adb wait-for-device
             adb install -r "$APK_PATH"
             adb install -r "$TEST_APK_PATH"
-            timeout 600 adb shell am instrument -w -r \
-              -e class com.androidharness.app.marketing.ui.MarketingIntelligenceTabsTest,com.androidharness.app.marketing.ui.MarketingIntelligenceNavigationTest \
+            echo "=== ADB devices ==="
+            adb devices -l || true
+            echo "=== Installed instrumentation ==="
+            adb shell pm list instrumentation || true
+            echo "=== Installed packages (ci.debug) ==="
+            adb shell pm list packages | grep -E 'ci.debug' || true
+
+            echo "=== Run MarketingIntelligenceTabsTest ==="
+            set +e
+            timeout 300 adb shell am instrument -w -r \
+              -e class com.androidharness.app.marketing.ui.MarketingIntelligenceTabsTest \
               com.androidharness.app.ci.debug.test/androidx.test.runner.AndroidJUnitRunner \
-              | tee instrumentation-results.txt
+              2>&1 | tee instrumentation-tabs.txt
+            TABS_EXIT=${PIPESTATUS[0]}
+            echo "Tabs exit code: $TABS_EXIT"
+            set -e
+
+            echo "=== Run MarketingIntelligenceNavigationTest ==="
+            set +e
+            timeout 300 adb shell am instrument -w -r \
+              -e class com.androidharness.app.marketing.ui.MarketingIntelligenceNavigationTest \
+              com.androidharness.app.ci.debug.test/androidx.test.runner.AndroidJUnitRunner \
+              2>&1 | tee instrumentation-navigation.txt
+            NAV_EXIT=${PIPESTATUS[0]}
+            echo "Navigation exit code: $NAV_EXIT"
+            set -e
+
+            echo "=== Logcat (Instrumentation/AndroidRuntime) ==="
+            adb logcat -d -s AndroidJUnitRunner:V Instrumentation:V AndroidRuntime:E | tail -100 || true
+
             echo "=== Instrumentation complete ==="
+            echo "Tabs exit=$TABS_EXIT Navigation exit=$NAV_EXIT"
+            test "$TABS_EXIT" -eq 0
+            test "$NAV_EXIT" -eq 0"
 
       - name: Upload instrumentation artifacts
         if: always()
