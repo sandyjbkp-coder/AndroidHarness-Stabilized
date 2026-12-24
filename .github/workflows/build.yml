@@ -109,6 +109,8 @@ jobs:
             TEST_APK_PATH="app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk"
             echo "APK: $(ls -la "$APK_PATH" 2>/dev/null || echo MISSING)"
             echo "TEST APK: $(ls -la "$TEST_APK_PATH" 2>/dev/null || echo MISSING)"
+            adb wait-for-device
+            adb shell "while [ \"$(getprop sys.boot_completed)\" != \"1\" ]; do sleep 2; done"
             adb install -r "$APK_PATH"
             adb install -r "$TEST_APK_PATH"
             adb shell am instrument -w -r \
