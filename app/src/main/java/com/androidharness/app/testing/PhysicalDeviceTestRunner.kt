@@ -94,7 +94,7 @@ class PhysicalDeviceTestRunner(
 }
 
 object InstrumentationExecutor {
-    private const val DEFAULT_TIMEOUT_MS = 300_000L
+    const val DEFAULT_TIMEOUT_MS = 300_000L
 
     fun run(testClass: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): InstrumentationResult {
         val start = System.currentTimeMillis()
@@ -170,14 +170,14 @@ object InstrumentationExecutor {
         }
     }
 
-    private data class ParsedResult(
+    data class ParsedResult(
         val testsRun: Int,
         val failures: Int,
         val skipped: Int,
         val failedTests: List<String>,
     )
 
-    private fun parseResult(stdout: String, stderr: String): ParsedResult {
+    fun parseResult(stdout: String, stderr: String): ParsedResult {
         val testsRun = Regex("Tests run: (\\d+)").find(stdout)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val failures = Regex("Failures: (\\d+)").find(stdout)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val skipped = Regex("Ignored: (\\d+)").find(stdout)?.groupValues?.get(1)?.toIntOrNull()
