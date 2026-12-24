@@ -618,7 +618,7 @@ private fun ReportsTab(state: MarketingUiState, vm: MarketingDashboardViewModel)
         }
         if (state.reportsList.isNotEmpty()) {
             item { SectionCard("Saved Reports") {
-                items(state.reportsList, key = { it.rowId }) { r ->
+                state.reportsList.forEach { r ->
                     ReportRow(r)
                 }
             }}

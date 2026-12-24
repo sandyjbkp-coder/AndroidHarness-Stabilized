@@ -292,7 +292,7 @@ class MarketingDashboardViewModel(
                     appendLine("Underperforming (${result.underperforming.size}):")
                     result.underperforming.forEach { c ->
                         appendLine("  - ${c.campaign.name}: score=${c.health.score} (${c.health.classification})")
-                        c.anomalies.forEach { a -> appendLine("      [${a.severity}] ${a.description}") }
+                        c.anomalies.forEach { a -> appendLine("      $a") }
                     }
                     appendLine()
                     appendLine("Strong (${result.strong.size}):")
@@ -384,7 +384,7 @@ class MarketingDashboardViewModel(
             try {
                 val wf = automation.listWorkflows().firstOrNull { it.name == workflowName }
                     ?: throw IllegalArgumentException("Unknown workflow: $workflowName")
-                val id = wf.substringAfter("• ").substringBefore(" (")
+                val id = wf.removePrefix("• ").removeSuffix(")").takeIf { it.contains(" (") }?.substringBefore(" (") ?: wf
                 val result = automation.executeWorkflow(id, campaignName, accountId)
                 _state.value = _state.value.copy(
                     automationExecutions = listExecutionsStrings(),
@@ -412,7 +412,7 @@ class MarketingDashboardViewModel(
         }
     }
 
-    private fun snapshot(flow: kotlinx.coroutines.flow.Flow<List<MarketingReport>>, fallback: List<MarketingReport>): List<MarketingReport> =
+    private suspend fun snapshot(flow: kotlinx.coroutines.flow.Flow<List<MarketingReport>>, fallback: List<MarketingReport>): List<MarketingReport> =
         runCatching { withTimeoutOrNull(8_000L) { flow.first() } ?: fallback }.getOrDefault(fallback)
 
     /** Phase 2: natural-language agent workflow entry point. */
