@@ -1,13 +1,13 @@
 package com.androidharness.app.marketing.ui
 
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import android.content.Context
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.androidharness.app.MainActivity
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -15,17 +15,31 @@ import org.junit.runner.RunWith
  * Phase 4 functional instrumentation test: verifies the CI-built APK exposes
  * the Marketing Intelligence dashboard and its 10 navigation tabs.
  *
- * Runs inside the AndroidHarness CI workflow against the built
- * com.androidharness.app.ci.debug APK. Uses Compose UI test semantics.
+ * Uses the Android accessibility API (AccessibilityNodeInfo) to enumerate the
+ * accessibility tree - no Compose test-host needed, no blind coordinates.
  */
 @RunWith(AndroidJUnit4::class)
 class MarketingIntelligenceTabsTest {
 
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    private val context
+    private val context: Context
         get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    private fun collectTexts(root: AccessibilityNodeInfo, out: MutableList<String>, depth: Int) {
+        if (depth > 60) return
+        val text = root.text?.toString()
+        val desc = root.contentDescription?.toString()
+        if (!text.isNullOrBlank()) out += text
+        if (!desc.isNullOrBlank()) out += desc
+        val childCount = root.childCount
+        for (i in 0 until childCount) {
+            try {
+                val child = root.getChild(i)
+                collectTexts(child, out, depth + 1)
+            } catch (_: Exception) {
+                // ignore children that cannot be traversed
+            }
+        }
+    }
 
     @Test
     fun marketingIntelligenceTabsAreAllPresent() {
@@ -36,10 +50,15 @@ class MarketingIntelligenceTabsTest {
         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
         val scenario = intent?.let { ActivityScenario.launch<MainActivity>(it) } ?: return
         scenario.use {
-            // Give the Compose graph time to settle
-            Thread.sleep(8_000)
-            // The dashboard renders a tab bar with these 10 labels. We assert
-            // each one is present in the accessibility tree of the activity.
+            Thread.sleep(10_000)
+            val root = scenario.onActivity { activity ->
+                val window = activity.window
+                val decor = window.decorView
+                decor
+            }
+            val out = mutableListOf<String>()
+            collectTexts(root, out, 0)
+            val joined = out.joinToString("\n")
             val expectedTabs = listOf(
                 "Overview",
                 "Campaigns",
@@ -52,16 +71,9 @@ class MarketingIntelligenceTabsTest {
                 "Integrations",
                 "Settings",
             )
-            val missing = expectedTabs.filter { tab ->
-                try {
-                    composeRule.onNodeWithText(tab, useUnmergedTree = true).fetchSemanticsNode()
-                    false
-                } catch (_: Exception) {
-                    true
-                }
-            }
+            val missing = expectedTabs.filter { tab -> !joined.contains(tab) }
             assertTrue(
-                "Marketing Intelligence tabs missing from accessibility tree: $missing",
+                "Marketing Intelligence tabs missing from accessibility tree: $missing\nTree preview: ${joined.take(2000)}",
                 missing.isEmpty(),
             )
         }
