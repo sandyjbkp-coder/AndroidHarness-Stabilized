@@ -107,6 +107,26 @@ jobs:
           echo 'KVM' | sudo tee /dev/kvm 2>/dev/null || true
           ls -la /dev/kvm
 
+      - name: Download main APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: app-ci-debug.apk
+          path: app/build/outputs/apk/ci/debug/
+
+      - name: Download test APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: app-ci-debug-androidTest.apk
+          path: app/build/outputs/apk/androidTest/ci/debug/
+
+      - name: Verify downloaded APKs
+        run: |
+          set -euo pipefail
+          ls -la app/build/outputs/apk/ci/debug/
+          ls -la app/build/outputs/apk/androidTest/ci/debug/
+          test -s app/build/outputs/apk/ci/debug/app-ci-debug.apk
+          test -s app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk
+
       - name: Run instrumentation tests on emulator
         timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@v2
@@ -119,24 +139,10 @@ jobs:
             set -euo pipefail
             APK_PATH="app/build/outputs/apk/ci/debug/app-ci-debug.apk"
             TEST_APK_PATH="app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk"
-            echo "Downloading APKs into script workspace..."
-            mkdir -p "$(dirname "$APK_PATH")" "$(dirname "$TEST_APK_PATH")"
-            curl -sL -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
-              | jq -r '.artifacts[] | select(.name=="app-ci-debug.apk") | .archive_download_url' > /tmp/apk_url.txt
-            curl -sL -o "$APK_PATH.zip" "$(cat /tmp/apk_url.txt)"
-            unzip -o "$APK_PATH.zip" -d /tmp/apk_main >/dev/null
-            mv /tmp/apk_main/*.apk "$APK_PATH"
-            curl -sL -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
-              | jq -r '.artifacts[] | select(.name=="app-ci-debug-androidTest.apk") | .archive_download_url' > /tmp/testapk_url.txt
-            curl -sL -o "$TEST_APK_PATH.zip" "$(cat /tmp/testapk_url.txt)"
-            unzip -o "$TEST_APK_PATH.zip" -d /tmp/apk_test >/dev/null
-            mv /tmp/apk_test/*.apk "$TEST_APK_PATH"
             echo "APK: $(ls -la "$APK_PATH" 2>/dev/null || echo MISSING)"
             echo "TEST APK: $(ls -la "$TEST_APK_PATH" 2>/dev/null || echo MISSING)"
-            test -f "$APK_PATH" || { echo "ERROR: main APK not found"; exit 1; }
-            test -f "$TEST_APK_PATH" || { echo "ERROR: test APK not found"; exit 1; }
+            test -s "$APK_PATH" || { echo "ERROR: main APK not found"; exit 1; }
+            test -s "$TEST_APK_PATH" || { echo "ERROR: test APK not found"; exit 1; }
             adb install -r "$APK_PATH"
             adb install -r "$TEST_APK_PATH"
             timeout 600 adb shell am instrument -w -r \
