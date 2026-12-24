@@ -54,6 +54,32 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           "$APKSIGNER" verify --print-certs "$APK_PATH"
 
+      - name: Build CI test APK
+        run: ./gradlew :app:assembleCiDebugAndroidTest --no-daemon --stacktrace
+
+      - name: Verify test APK signer (apksigner)
+        run: |
+          set -euo pipefail
+          TEST_APK_PATH="app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --print-certs "$TEST_APK_PATH"
+
+      - name: Compare signer certificates
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/ci/debug/app-ci-debug.apk"
+          TEST_APK_PATH="app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          MAIN_CERT="$("$APKSIGNER" verify --print-certs "$APK_PATH" | grep "SHA256:" | head -1 | awk '{print $NF}')"
+          TEST_CERT="$("$APKSIGNER" verify --print-certs "$TEST_APK_PATH" | grep "SHA256:" | head -1 | awk '{print $NF}')"
+          echo "Main APK signer SHA-256: $MAIN_CERT"
+          echo "Test APK signer SHA-256: $TEST_CERT"
+          if [ "$MAIN_CERT" != "$TEST_CERT" ]; then
+            echo "ERROR: Signer certificates do not match!"
+            exit 1
+          fi
+          echo "SUCCESS: Signer certificates match"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -85,9 +111,6 @@ jobs:
 
       - name: Make gradlew executable
         run: chmod +x gradlew
-
-      - name: Build CI test APK
-        run: ./gradlew :app:assembleCiDebugAndroidTest --no-daemon --stacktrace
 
       - name: Upload test APK artifact
         uses: actions/upload-artifact@v4
@@ -137,8 +160,12 @@ jobs:
           profile: pixel_6
           script: |
             set -euo pipefail
-            APK_PATH="app/build/outputs/apk/ci/debug/app-ci-debug.apk"
-            TEST_APK_PATH="app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk"
+            echo "=== Working directory ==="
+            pwd
+            echo "=== GITHUB_WORKSPACE ==="
+            echo "$GITHUB_WORKSPACE"
+            APK_PATH="$GITHUB_WORKSPACE/app/build/outputs/apk/ci/debug/app-ci-debug.apk"
+            TEST_APK_PATH="$GITHUB_WORKSPACE/app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk"
             echo "APK: $(ls -la "$APK_PATH" 2>/dev/null || echo MISSING)"
             echo "TEST APK: $(ls -la "$TEST_APK_PATH" 2>/dev/null || echo MISSING)"
             test -s "$APK_PATH" || { echo "ERROR: main APK not found"; exit 1; }
@@ -159,9 +186,10 @@ jobs:
             timeout 300 adb shell am instrument -w -r \
               -e class com.androidharness.app.marketing.ui.MarketingIntelligenceTabsTest \
               com.androidharness.app.ci.debug.test/androidx.test.runner.AndroidJUnitRunner \
-              2>&1 | tee instrumentation-tabs.txt
-            TABS_EXIT=${PIPESTATUS[0]}
+              > instrumentation-tabs.txt 2>&1
+            TABS_EXIT=$?
             echo "Tabs exit code: $TABS_EXIT"
+            cat instrumentation-tabs.txt
             set -e
 
             echo "=== Run MarketingIntelligenceNavigationTest ==="
