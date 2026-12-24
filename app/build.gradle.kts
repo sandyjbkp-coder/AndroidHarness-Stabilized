@@ -31,32 +31,8 @@ android {
     }
 
     signingConfigs {
-        val envStoreFile = providers.environmentVariable("KEYSTORE_FILE").orNull
-        val localStoreFile = rootProject.file("signing-keys/debug.keystore")
-        val resolvedStoreFile = if (envStoreFile != null) {
-            file(envStoreFile)        } else if (localStoreFile.exists()) {            localStoreFile        } else {
-            rootProject.file("signing-keys/debug.keystore")
-        }
-        val resolvedStorePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
-            ?: "if (resolvedStoreFile.exists())
-                            "android" else null
-        val resolvedKeyAlias = providers.environmentVariable("KEY_ALIAS").orNull
-            ?: "androiddebugkey"
-        val resolvedKeyPassword = providers.environmentVariable("KEY_PASSWORD").orNull
-            ?: resolvedStorePassword
         getByName("debug") {
-            if (!resolvedStoreFile.exists()) {
-                // Fall back to AGP's default debug signing when keystore is missing
-                storeFile = null
-                storePassword = null
-                keyAlias = null
-                keyPassword = null
-                return@getByName
-            }
-            storeFile = resolvedStoreFile
-            storePassword = resolvedStorePassword
-            keyAlias = resolvedKeyAlias
-            keyPassword = resolvedKeyPassword
+            // Use default debug signing; keystore secrets are optional in CI
         }
     }
 
@@ -82,7 +58,7 @@ android {
 
     kotlin {
         compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         }
     }
 
