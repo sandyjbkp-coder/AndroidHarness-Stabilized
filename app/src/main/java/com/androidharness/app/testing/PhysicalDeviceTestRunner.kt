@@ -5,13 +5,20 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
-enum class ExecutionState {
-    PASS,
-    FAIL,
-    ERROR,
-    NOT_EXECUTED,
-    TIMEOUT,
-}
+enum class ExecutionState { PASS, FAIL, ERROR, NOT_EXECUTED, TIMEOUT }
+
+data class InstrumentationResult(
+    val testName: String,
+    val exitCode: Int,
+    val stdout: String,
+    val stderr: String,
+    val durationMs: Long,
+    val state: ExecutionState,
+    val testsRun: Int = 0,
+    val failures: Int = 0,
+    val skipped: Int = 0,
+    val failedTests: List<String> = emptyList(),
+)
 
 data class DeviceTestReport(
     val timestamp: String = Instant.now().toString(),
@@ -27,22 +34,6 @@ data class DeviceTestReport(
     val navigationResult: InstrumentationResult,
     val overallSuccess: Boolean,
 )
-
-data class InstrumentationResult(
-    val testName: String,
-    val state: ExecutionState,
-    val exitCode: Int,
-    val stdout: String,
-    val stderr: String,
-    val durationMs: Long,
-    val testsRun: Int = 0,
-    val testsFailed: Int = 0,
-    val testsSkipped: Int = 0,
-    val failedTestNames: List<String> = emptyList(),
-    val runtimeErrors: List<String> = emptyList(),
-) {
-    val passed: Boolean get() = state == ExecutionState.PASS
-}
 
 fun computeSha256(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")
@@ -97,7 +88,101 @@ class PhysicalDeviceTestRunner(
             signerMatch = true,
             tabsResult = tabs,
             navigationResult = nav,
-            overallSuccess = checksumOk && tabs.passed && nav.passed,
+            overallSuccess = checksumOk && tabs.state == ExecutionState.PASS && nav.state == ExecutionState.PASS,
         )
+    }
+}
+
+object InstrumentationExecutor {
+    private const val DEFAULT_TIMEOUT_MS = 300_000L
+
+    fun run(testClass: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): InstrumentationResult {
+        val start = System.currentTimeMillis()
+        val cmd = listOf(
+            "am", "instrument", "-w", "-r",
+            "-e", "class", testClass,
+            "com.androidharness.app.ci.debug.test/androidx.test.runner.AndroidJUnitRunner"
+        )
+        return try {
+            val process = ProcessBuilder(cmd).redirectErrorStream(false).start()
+            val stdoutBuf = StringBuilder()
+            val stderrBuf = StringBuilder()
+            val stdoutThread = Thread {
+                process.inputStream.bufferedReader().forEachLine { stdoutBuf.appendLine(it) }
+            }
+            val stderrThread = Thread {
+                process.errorStream.bufferedReader().forEachLine { stderrBuf.appendLine(it) }
+            }
+            stdoutThread.start()
+            stderrThread.start()
+            val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                stdoutThread.join(1000)
+                stderrThread.join(1000)
+                val parsed = parseResult(stdoutBuf.toString(), stderrBuf.toString())
+                return InstrumentationResult(
+                    testName = testClass,
+                    exitCode = -1,
+                    stdout = stdoutBuf.toString(),
+                    stderr = stderrBuf.toString(),
+                    durationMs = System.currentTimeMillis() - start,
+                    state = ExecutionState.TIMEOUT,
+                    testsRun = parsed.testsRun,
+                    failures = parsed.failures,
+                    skipped = parsed.skipped,
+                    failedTests = parsed.failedTests,
+                )
+            }
+            stdoutThread.join()
+            stderrThread.join()
+            val exit = process.exitValue()
+            val stdout = stdoutBuf.toString()
+            val stderr = stderrBuf.toString()
+            val parsed = parseResult(stdout, stderr)
+            val state = when {
+                exit != 0 -> ExecutionState.ERROR
+                parsed.failures > 0 -> ExecutionState.FAIL
+                parsed.testsRun == 0 -> ExecutionState.NOT_EXECUTED
+                else -> ExecutionState.PASS
+            }
+            InstrumentationResult(
+                testName = testClass,
+                exitCode = exit,
+                stdout = stdout,
+                stderr = stderr,
+                durationMs = System.currentTimeMillis() - start,
+                state = state,
+                testsRun = parsed.testsRun,
+                failures = parsed.failures,
+                skipped = parsed.skipped,
+                failedTests = parsed.failedTests,
+            )
+        } catch (e: Exception) {
+            InstrumentationResult(
+                testName = testClass,
+                exitCode = -1,
+                stdout = "",
+                stderr = e.message ?: "Unknown error",
+                durationMs = System.currentTimeMillis() - start,
+                state = ExecutionState.ERROR,
+            )
+        }
+    }
+
+    private data class ParsedResult(
+        val testsRun: Int,
+        val failures: Int,
+        val skipped: Int,
+        val failedTests: List<String>,
+    )
+
+    private fun parseResult(stdout: String, stderr: String): ParsedResult {
+        val testsRun = Regex("Tests run: (\\d+)").find(stdout)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val failures = Regex("Failures: (\\d+)").find(stdout)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val skipped = Regex("Ignored: (\\d+)").find(stdout)?.groupValues?.get(1)?.toIntOrNull()
+            ?: Regex("Skipped: (\\d+)").find(stdout)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val failedTests = Regex("FAILED!  - (.+)").findAll(stdout).map { it.groupValues[1] }.toList()
+        return ParsedResult(testsRun, failures, skipped, failedTests)
     }
 }
