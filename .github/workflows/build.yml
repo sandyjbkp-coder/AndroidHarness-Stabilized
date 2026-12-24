@@ -18,8 +18,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-build
-  cancel-in-progress: true
+  group: ci-build-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
