@@ -7,6 +7,7 @@ import com.androidharness.app.marketing.ai.UnconfiguredMarketingModelRouter
 import com.androidharness.app.marketing.core.CampaignInsight
 import com.androidharness.app.marketing.core.Lead
 import com.androidharness.app.marketing.database.AgentExecution
+import com.androidharness.app.marketing.database.FailurePattern
 import com.androidharness.app.marketing.database.MarketingApproval
 import com.androidharness.app.marketing.database.MarketingCampaign
 import com.androidharness.app.marketing.database.MarketingDiagnosticsEntity

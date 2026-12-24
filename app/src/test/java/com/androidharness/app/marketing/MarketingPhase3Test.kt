@@ -33,8 +33,8 @@ import org.junit.Test
  */
 class MarketingPhase3Test {
 
-    private fun seededRepo(): FakeMarketingDao {
-        val dao = FakeMarketingDao()
+    private fun seededRepo(): FakeMarketingDaoPhase3 {
+        val dao = FakeMarketingDaoPhase3()
         val repo = MarketingRepository(dao)
         // Seed one Meta campaign with metrics so agent Meta queries have data.
         dao.campaigns += MarketingCampaign(
@@ -102,7 +102,7 @@ class MarketingPhase3Test {
 
     @Test
     fun metaSyncServiceNotConnectedHonest() = runTest {
-        val dao = FakeMarketingDao()
+        val dao = FakeMarketingDaoPhase3()
         val repo = MarketingRepository(dao)
         val svc = com.androidharness.app.marketing.integrations.MetaSyncService(
             repo, MetaAdsConnector(com.androidharness.app.data.KeyStoreManager(null))
@@ -117,7 +117,7 @@ class MarketingPhase3Test {
 
     @Test
     fun metaOpsToolRegistered() {
-        val dao = FakeMarketingDao()
+        val dao = FakeMarketingDaoPhase3()
         val repo = MarketingRepository(dao)
         val connectors = ConnectorRegistry.default(
             null, com.androidharness.app.data.KeyStoreManager(null), repo
@@ -130,7 +130,7 @@ class MarketingPhase3Test {
 
     @Test
     fun metaToolHasCampaignOps() {
-        val dao = FakeMarketingDao()
+        val dao = FakeMarketingDaoPhase3()
         val repo = MarketingRepository(dao)
         val connectors = ConnectorRegistry.default(
             null, com.androidharness.app.data.KeyStoreManager(null), repo
@@ -168,7 +168,7 @@ class MarketingPhase3Test {
 /**
  * Fake in-memory DAO for Phase 3 tests.
  */
-class FakeMarketingDao : com.androidharness.app.marketing.database.MarketingDao {
+class FakeMarketingDaoPhase3 : com.androidharness.app.marketing.database.MarketingDao {
     val campaigns = mutableListOf<com.androidharness.app.marketing.database.MarketingCampaign>()
     val metrics = mutableListOf<com.androidharness.app.marketing.database.MarketingMetric>()
     val leads = mutableListOf<com.androidharness.app.marketing.database.MarketingLead>()

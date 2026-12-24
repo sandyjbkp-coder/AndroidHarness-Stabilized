@@ -156,12 +156,14 @@ jobs:
           find apk-downloads -type f -printf '%p %s bytes\n'
           MAIN_APK="$(find apk-downloads/main -type f -name '*.apk' | head -n 1)"
           TEST_APK="$(find apk-downloads/test -type f -name '*.apk' | head -n 1)"
+          MAIN_APK="$(realpath "$MAIN_APK")"
+          TEST_APK="$(realpath "$TEST_APK")"
           echo "MAIN_APK=$MAIN_APK"
           echo "TEST_APK=$TEST_APK"
           test -n "$MAIN_APK" && test -s "$MAIN_APK"
           test -n "$TEST_APK" && test -s "$TEST_APK"
-          echo "$MAIN_APK" > /tmp/main_apk_path.txt
-          echo "$TEST_APK" > /tmp/test_apk_path.txt
+          echo "MAIN_APK=$MAIN_APK" >> "$GITHUB_ENV"
+          echo "TEST_APK=$TEST_APK" >> "$GITHUB_ENV"
           mkdir -p app/build/outputs/apk/ci/debug app/build/outputs/apk/androidTest/ci/debug
           cp "$MAIN_APK" app/build/outputs/apk/ci/debug/app-ci-debug.apk
           cp "$TEST_APK" app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk
@@ -197,14 +199,21 @@ jobs:
             pwd
             echo "=== GITHUB_WORKSPACE ==="
             echo "$GITHUB_WORKSPACE"
-            APK_PATH="$GITHUB_WORKSPACE/app/build/outputs/apk/ci/debug/app-ci-debug.apk"
-            TEST_APK_PATH="$GITHUB_WORKSPACE/app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk"
+            APK_PATH="${MAIN_APK:-$GITHUB_WORKSPACE/app/build/outputs/apk/ci/debug/app-ci-debug.apk}"
+            TEST_APK_PATH="${TEST_APK:-$GITHUB_WORKSPACE/app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk}"
+            echo "MAIN_APK env: $MAIN_APK"
+            echo "TEST_APK env: $TEST_APK"
             echo "APK: $(ls -la "$APK_PATH" 2>/dev/null || echo MISSING)"
             echo "TEST APK: $(ls -la "$TEST_APK_PATH" 2>/dev/null || echo MISSING)"
             test -s "$APK_PATH" || { echo "ERROR: main APK not found"; exit 1; }
             test -s "$TEST_APK_PATH" || { echo "ERROR: test APK not found"; exit 1; }
+            echo "=== ADB server diagnostics ==="
+            adb kill-server 2>/dev/null || true
             adb start-server
+            sleep 2
+            adb devices -l || true
             adb wait-for-device
+            echo "=== Installing APKs ==="
             adb install -r "$APK_PATH"
             adb install -r "$TEST_APK_PATH"
             echo "=== ADB devices ==="
