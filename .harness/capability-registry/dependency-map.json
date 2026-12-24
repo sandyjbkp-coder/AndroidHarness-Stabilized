@@ -1,0 +1,365 @@
+{
+  "version": "1.0",
+  "generated_at": "2026-09-03",
+  "discovery_source": "runtime_inspection_and_apk_analysis",
+  "capability_dependencies": [
+    {
+      "capability_id": "HARNESS_TOOL_SHELL",
+      "name": "Shell Execution Tool",
+      "dependencies": [
+        "linker64_wrapper",
+        "python3.14"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "linker64_wrapper available at /system/bin/linker64; python3.14 available at app-private toolchain path"
+    },
+    {
+      "capability_id": "HARNESS_TOOL_BROWSER",
+      "name": "Browser Automation Tool",
+      "dependencies": [
+        "browser_automation_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "browser_automation_bridge available in app-private storage"
+    },
+    {
+      "capability_id": "HARNESS_TOOL_FILE_OPERATION",
+      "name": "File Operation Tool",
+      "dependencies": [
+        "file_operation_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "file_operation_bridge available in app-private storage"
+    },
+    {
+      "capability_id": "PYTHON_AGENT_ORCHESTRATOR",
+      "name": "Python Agent Orchestrator",
+      "dependencies": [
+        "python_agent_bridge",
+        "execution_engine",
+        "command_guard",
+        "failure_guard",
+        "memory_engine",
+        "planner",
+        "retrieval_guard"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "All Python agent modules available in app-private agent directory"
+    },
+    {
+      "capability_id": "SKILL_ANDROID_BUILD",
+      "name": "Android Build Skill",
+      "dependencies": [
+        "gradle_execution_bridge",
+        "pm_binary"
+      ],
+      "missing_dependencies": [
+        "gradle_execution_bridge",
+        "java_runtime"
+      ],
+      "dependency_status": "PARTIAL",
+      "resolution_details": "gradle_execution_bridge not available (no Java runtime); pm_binary available but pm install requires root"
+    },
+    {
+      "capability_id": "SKILL_ANDROID_COMPOSE",
+      "name": "Android Compose Skill",
+      "dependencies": [
+        "compose_ui_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "compose_ui_bridge available via file operation and grep tools"
+    },
+    {
+      "capability_id": "SKILL_ANDROID_CRASH",
+      "name": "Android Crash Skill",
+      "dependencies": [
+        "logcat_access"
+      ],
+      "missing_dependencies": [
+        "DUMP_permission"
+      ],
+      "dependency_status": "PARTIAL",
+      "resolution_details": "logcat_access partial; DUMP permission not granted"
+    },
+    {
+      "capability_id": "SKILL_ARCHITECTURE_DIAGRAM",
+      "name": "Architecture Diagram Skill",
+      "dependencies": [
+        "browser_automation_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "browser_automation_bridge available"
+    },
+    {
+      "capability_id": "SKILL_ASSTEST",
+      "name": "Asstest Skill",
+      "dependencies": [
+        "doctor_bridge",
+        "env_status_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "doctor_bridge and env_status_bridge available"
+    },
+    {
+      "capability_id": "SKILL_BROWSER",
+      "name": "Browser Skill",
+      "dependencies": [
+        "browser_automation_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "browser_automation_bridge available"
+    },
+    {
+      "capability_id": "SKILL_DESIGN_TOKENS",
+      "name": "Design Tokens Skill",
+      "dependencies": [],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "No external dependencies required"
+    },
+    {
+      "capability_id": "SKILL_DOCTOR",
+      "name": "Doctor Skill",
+      "dependencies": [
+        "env_status_bridge",
+        "git_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "env_status_bridge and git_bridge available"
+    },
+    {
+      "capability_id": "SKILL_GIT",
+      "name": "Git Skill",
+      "dependencies": [
+        "git_binary"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "git_binary available at app-private toolchain path"
+    },
+    {
+      "capability_id": "SKILL_GRILL_ME",
+      "name": "Grill-me Skill",
+      "dependencies": [],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "No external dependencies required"
+    },
+    {
+      "capability_id": "SKILL_LINUX_ENV",
+      "name": "Linux-env Skill",
+      "dependencies": [
+        "env_status_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "env_status_bridge available"
+    },
+    {
+      "capability_id": "SKILL_NODE_API",
+      "name": "Node-api Skill",
+      "dependencies": [
+        "http_network_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "http_network_bridge available"
+    },
+    {
+      "capability_id": "SKILL_PLAN",
+      "name": "Plan Skill",
+      "dependencies": [
+        "task_planning_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "task_planning_bridge available via planner module"
+    },
+    {
+      "capability_id": "SKILL_POPULAR_WEB_DESIGNS",
+      "name": "Popular-web-designs Skill",
+      "dependencies": [
+        "browser_automation_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "browser_automation_bridge available"
+    },
+    {
+      "capability_id": "SKILL_REACT_FRONTEND",
+      "name": "React-frontend Skill",
+      "dependencies": [
+        "browser_automation_bridge",
+        "http_network_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "browser_automation_bridge and http_network_bridge available"
+    },
+    {
+      "capability_id": "SKILL_REVIEW",
+      "name": "Review Skill",
+      "dependencies": [
+        "git_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "git_bridge available"
+    },
+    {
+      "capability_id": "SKILL_SIMPLIFY_CODE",
+      "name": "Simplify-code Skill",
+      "dependencies": [
+        "code_analysis_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "code_analysis_bridge available via read_file/edit_file tools"
+    },
+    {
+      "capability_id": "SKILL_SKETCH",
+      "name": "Sketch Skill",
+      "dependencies": [
+        "browser_automation_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "browser_automation_bridge available"
+    },
+    {
+      "capability_id": "SKILL_SPIKE",
+      "name": "Spike Skill",
+      "dependencies": [
+        "env_status_bridge",
+        "shell_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "env_status_bridge and shell_bridge available"
+    },
+    {
+      "capability_id": "SKILL_SYSTEMATIC_DEBUGGING",
+      "name": "Systematic-debugging Skill",
+      "dependencies": [
+        "debugging_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "debugging_bridge available via execution_engine and failure_guard"
+    },
+    {
+      "capability_id": "SKILL_TEST_DRIVEN_DEVELOPMENT",
+      "name": "Test-driven-development Skill",
+      "dependencies": [
+        "test_bridge",
+        "http_network_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "test_bridge and http_network_bridge available"
+    },
+    {
+      "capability_id": "SKILL_WEB_DOCS",
+      "name": "Web-docs Skill",
+      "dependencies": [
+        "http_network_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "http_network_bridge available"
+    },
+    {
+      "capability_id": "SKILL_WEB_DESIGN",
+      "name": "Web-design Skill",
+      "dependencies": [
+        "browser_automation_bridge"
+      ],
+      "missing_dependencies": [],
+      "dependency_status": "RESOLVED",
+      "resolution_details": "browser_automation_bridge available"
+    }
+  ],
+  "environment_dependencies": [
+    {
+      "dependency_id": "linker64_wrapper",
+      "name": "Linker64 Wrapper",
+      "description": "Required for executing Linux toolchain binaries due to noexec mount",
+      "status": "VERIFIED",
+      "path": "/system/bin/linker64",
+      "available": true
+    },
+    {
+      "dependency_id": "python3.14",
+      "name": "Python 3.14 Interpreter",
+      "description": "Python agent runtime interpreter",
+      "status": "VERIFIED",
+      "path": "/data/user/0/com.androidharness.app.ci.debug/files/linux/bin/python3.14",
+      "available": true
+    },
+    {
+      "dependency_id": "node_binary",
+      "name": "Node.js Binary",
+      "description": "Node.js runtime for npm operations",
+      "status": "VERIFIED",
+      "path": "/data/user/0/com.androidharness.app.ci.debug/files/linux/bin/node",
+      "available": true
+    },
+    {
+      "dependency_id": "git_binary",
+      "name": "Git Binary",
+      "description": "Git version control binary",
+      "status": "VERIFIED",
+      "path": "/data/user/0/com.androidharness.app.ci.debug/files/linux/bin/git",
+      "available": true
+    },
+    {
+      "dependency_id": "java_runtime",
+      "name": "Java Runtime (JDK 17)",
+      "description": "Required for APKTool and JADX",
+      "status": "VERIFIED",
+      "path": "/data/local/tmp/androidharness/com.androidharness.app.debug/linux/lib/jvm/java-17-openjdk",
+      "available": true
+    },
+    {
+      "dependency_id": "gradle_binary",
+      "name": "Gradle Binary",
+      "description": "Required for Android build operations",
+      "status": "VERIFIED",
+      "path": "/data/local/tmp/gradle-9.7.0",
+      "available": true
+    },
+    {
+      "dependency_id": "su_binary",
+      "name": "Superuser Binary",
+      "description": "Required for root-level operations",
+      "status": "VERIFIED",
+      "path": "/system/bin/su",
+      "available": true
+    },
+    {
+      "dependency_id": "dump_permission",
+      "name": "DUMP Android Permission",
+      "description": "Required for dumpsys package queries and full logcat access",
+      "status": "NOT_GRANTED",
+      "available": false
+    }
+  ],
+  "metadata": {
+    "total_capability_dependencies": 25,
+    "resolved_dependencies": 23,
+    "partial_dependencies": 2,
+    "unresolved_dependencies": 0,
+    "missing_environment_dependencies": 3,
+    "not_granted_environment_dependencies": 1,
+    "discovery_date": "2026-09-03"
+  }
+}

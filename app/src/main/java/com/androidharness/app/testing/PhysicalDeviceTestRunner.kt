@@ -3,6 +3,15 @@ package com.androidharness.app.testing
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
+import java.util.concurrent.TimeUnit
+
+enum class ExecutionState {
+    PASS,
+    FAIL,
+    ERROR,
+    NOT_EXECUTED,
+    TIMEOUT,
+}
 
 data class DeviceTestReport(
     val timestamp: String = Instant.now().toString(),
@@ -21,12 +30,19 @@ data class DeviceTestReport(
 
 data class InstrumentationResult(
     val testName: String,
+    val state: ExecutionState,
     val exitCode: Int,
     val stdout: String,
     val stderr: String,
     val durationMs: Long,
-    val passed: Boolean,
-)
+    val testsRun: Int = 0,
+    val testsFailed: Int = 0,
+    val testsSkipped: Int = 0,
+    val failedTestNames: List<String> = emptyList(),
+    val runtimeErrors: List<String> = emptyList(),
+) {
+    val passed: Boolean get() = state == ExecutionState.PASS
+}
 
 fun computeSha256(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")
