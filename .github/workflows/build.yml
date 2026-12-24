@@ -67,8 +67,8 @@ jobs:
       - name: Compare signer certificates
         run: |
           set -euo pipefail
-          APK_PATH="app/build/outputs/apk/ci/debug/app-ci-debug.apk"
-          TEST_APK_PATH="app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk"
+            APK_PATH="$GITHUB_WORKSPACE/app/build/outputs/apk/ci/debug/app-ci-debug.apk"
+            TEST_APK_PATH="$GITHUB_WORKSPACE/app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           MAIN_CERT="$("$APKSIGNER" verify --print-certs "$APK_PATH" 2>/dev/null | grep -i "certificate SHA-256 digest:" | head -1 | awk '{print $NF}')"
           TEST_CERT="$("$APKSIGNER" verify --print-certs "$TEST_APK_PATH" 2>/dev/null | grep -i "certificate SHA-256 digest:" | head -1 | awk '{print $NF}')"
