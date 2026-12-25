@@ -152,6 +152,7 @@ class AppContainer(val appContext: Context) {
     val taskOrchestrator: TaskOrchestrator by lazy {
         TaskOrchestrator(appContext)
     }
+    com.androidharness.app.tools.python.AssetExtractor.extractIfNeeded(appContext)
     val registry = ToolRegistry.default(
         fetchClient, todoStore, backgroundProcesses, linuxEnv, root, shellRouter, skills, codeGraph,
         imageStore = images,
