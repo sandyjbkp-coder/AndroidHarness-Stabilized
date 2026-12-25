@@ -190,8 +190,6 @@ override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
     override suspend fun getAgentExecution(rowId: Long): AgentExecution? = agentExecutions.firstOrNull { it.rowId == rowId }
     override fun getAgentExecutionsFlow(): kotlinx.coroutines.flow.Flow<List<AgentExecution>> =
         kotlinx.coroutines.flow.flowOf(agentExecutions.toList())
-}
-
     override suspend fun getToolCallRecord(rowId: Long): ToolCallRecord? = null
     override suspend fun insertAgentRun(r: com.androidharness.app.marketing.database.MarketingAgentRun): Long = 0L
     override suspend fun updateAgentRun(r: com.androidharness.app.marketing.database.MarketingAgentRun) {}

@@ -20,7 +20,7 @@ import org.junit.Test
  */
 class MarketingDiagnosticsTest {
 
-    private lateinit var db: RoomDatabase
+    private lateinit var db: AppDatabase
     private lateinit var dao: MarketingDao
     private lateinit var repo: MarketingRepository
 
@@ -75,6 +75,7 @@ class MarketingDiagnosticsTest {
     fun `tool call record persists`() = runBlocking {
         val record = ToolCallRecord(
             toolName = "edit_file",
+            executionId = "tool-1",
             externalId = null,
             argumentsJson = "{\"path\":\"foo.kt\"}",
             resultJson = "ok",

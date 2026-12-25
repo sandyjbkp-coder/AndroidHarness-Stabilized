@@ -126,7 +126,7 @@ class MarketingPhase3Test {
         val tools = marketingTools(repo, connectors)
         val metaTool = tools.firstOrNull { it.name == "marketing_meta_ops" }
         assertNotNull(metaTool)
-        assertFalse(metaTool.isReadOnly) // Meta ops include writes
+        assertFalse(metaTool!!.isReadOnly) // Meta ops include writes
     }
 
     @Test
@@ -139,7 +139,7 @@ class MarketingPhase3Test {
         val tools = marketingTools(repo, connectors)
         val metaTool = tools.firstOrNull { it.name == "marketing_meta_ops" }
         assertNotNull(metaTool)
-        val schema = metaTool.parametersSchema.toString()
+        val schema = metaTool!!.parametersSchema.toString()
         assertTrue(schema.contains("create_campaign"))
         assertTrue(schema.contains("create_adset"))
         assertTrue(schema.contains("create_adcreative"))
@@ -238,7 +238,7 @@ class FakeMarketingDaoPhase3 : com.androidharness.app.marketing.database.Marketi
     override suspend fun setLeadAttribution(externalId: String, campaignId: String?, notes: String) {}
     override suspend fun leadsForCampaign(campaignId: String) = leads.filter { it.campaignId == campaignId }
     override suspend fun searchLeads(q: String, includeDemo: Boolean, limit: Int) =
-        leads.filter { it.campaignId.isNotEmpty() }.take(limit)
+        leads.filter { (it.campaignId ?: "").isNotEmpty() }.take(limit)
     override suspend fun insertLead(l: com.androidharness.app.marketing.database.MarketingLead): Long {
         val id = nextId++; leads += l.copy(rowId = id); return id
     }
