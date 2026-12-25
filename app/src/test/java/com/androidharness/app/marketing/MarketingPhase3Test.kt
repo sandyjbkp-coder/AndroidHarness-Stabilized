@@ -210,14 +210,14 @@ class FakeMarketingDaoPhase3 : com.androidharness.app.marketing.database.Marketi
     override suspend fun updateLead(l: com.androidharness.app.marketing.database.MarketingLead) {}
     override suspend fun deleteLead(rowId: Long) { leads.removeAll { it.rowId == rowId } }
     override suspend fun setLeadStatus(rowId: Long, status: String, at: Long) {}
-    override suspend fun setLeadQuality(rowId: Long, score: Int) {}
-    override suspend fun recommendationsFlow(includeDemo: Boolean, limit: Int) =
+    override suspend fun setLeadQuality(rowId: Long, score: Int, at: Long) {}
+    override fun recommendationsFlow(includeDemo: Boolean, limit: Int) =
         kotlinx.coroutines.flow.flowOf(recs.take(limit))
     override suspend fun insertRecommendation(r: com.androidharness.app.marketing.database.MarketingRecommendation): Long {
         val id = nextId++; recs += r.copy(rowId = id); return id
     }
     override suspend fun deleteRecommendation(rowId: Long) { recs.removeAll { it.rowId == rowId } }
-    override suspend fun reportsFlow(includeDemo: Boolean, limit: Int) =
+    override fun reportsFlow(includeDemo: Boolean, limit: Int) =
         kotlinx.coroutines.flow.flowOf(reports.take(limit))
     override suspend fun report(rowId: Long) = reports.firstOrNull { it.rowId == rowId }
     override suspend fun insertReport(r: com.androidharness.app.marketing.database.MarketingReport): Long {
@@ -232,7 +232,7 @@ class FakeMarketingDaoPhase3 : com.androidharness.app.marketing.database.Marketi
     }
     override suspend fun decideApproval(rowId: Long, status: String, at: Long) {}
     override suspend fun markApprovalExecuted(rowId: Long, status: String, at: Long, note: String) {}
-    override suspend fun syncQueueFlow(limit: Int) = kotlinx.coroutines.flow.flowOf(emptyList())
+    override fun syncQueueFlow(limit: Int) = kotlinx.coroutines.flow.flowOf(emptyList())
     override suspend fun insertSync(item: com.androidharness.app.marketing.database.MarketingSyncQueueItem): Long = 0L
     override suspend fun markSync(rowId: Long, status: String, error: String, at: Long) {}
     override suspend fun pendingSync(limit: Int = 50) = emptyList()
@@ -260,4 +260,12 @@ class FakeMarketingDaoPhase3 : com.androidharness.app.marketing.database.Marketi
     override fun getAgentExecutionsFlow() = kotlinx.coroutines.flow.flowOf(agentExecutions.toList())
     override suspend fun metricsCountForAccount(account: String): Int = 0
     override suspend fun dailyMetricsCountForAccount(account: String): Int = 0
+    override suspend fun getToolCallRecord(rowId: Long): com.androidharness.app.marketing.database.ToolCallRecord? = null
+    override suspend fun insertAgentRun(r: com.androidharness.app.marketing.database.MarketingAgentRun): Long = 0L
+    override suspend fun updateAgentRun(r: com.androidharness.app.marketing.database.MarketingAgentRun) {}
+    override fun agentRunsFlow(limit: Int): kotlinx.coroutines.flow.Flow<List<com.androidharness.app.marketing.database.MarketingAgentRun>> =
+        kotlinx.coroutines.flow.flowOf(emptyList())
+    override suspend fun agentRun(runId: Long): com.androidharness.app.marketing.database.MarketingAgentRun? = null
+    override suspend fun getUnresolvedFailurePatterns(toolName: String): List<com.androidharness.app.marketing.database.FailurePattern> = emptyList()
 }
+

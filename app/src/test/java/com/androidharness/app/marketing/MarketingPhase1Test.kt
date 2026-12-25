@@ -170,14 +170,13 @@ override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
     override suspend fun deleteKbDoc(rowId: Long) { kb.removeAll { it.rowId == rowId } }
     override suspend fun kbCount() = kb.size
     override suspend fun allKbDocs() = kb.toList()
-    override suspend fun allKbDocs() = kb.toList()
     // Phase 10 additions (from remote main)
     override suspend fun insertToolCallRecord(record: ToolCallRecord): Long = 0L
-    override suspend fun getRecentToolCallRecords(limit: Int = 100) = emptyList<ToolCallRecord>()
+    override suspend fun getRecentToolCallRecords(limit: Int) = emptyList<ToolCallRecord>()
     override suspend fun insertMarketingDiagnostics(d: MarketingDiagnosticsEntity): Long = 0L
     override suspend fun insertToolExecutionStat(stat: ToolExecutionStat): Long = 0L
     override suspend fun getToolExecutionStat(toolName: String, date: String): ToolExecutionStat? = null
-    override suspend fun getToolExecutionStats(toolName: String, limit: Int = 30) = emptyList<ToolExecutionStat>()
+    override suspend fun getToolExecutionStats(toolName: String, limit: Int) = emptyList<ToolExecutionStat>()
     override suspend fun countResolvedFailures(toolName: String): Int = 0
     override suspend fun getUnresolvedFailurePatterns(toolName: String): List<FailurePattern> = emptyList()
     override suspend fun insertFailurePattern(pattern: FailurePattern): Long = 0L
@@ -192,6 +191,13 @@ override suspend fun deleteWindowMetric(campaignId: String, date: String) {}
     override fun getAgentExecutionsFlow(): kotlinx.coroutines.flow.Flow<List<AgentExecution>> =
         kotlinx.coroutines.flow.flowOf(agentExecutions.toList())
 }
+
+    override suspend fun getToolCallRecord(rowId: Long): ToolCallRecord? = null
+    override suspend fun insertAgentRun(r: com.androidharness.app.marketing.database.MarketingAgentRun): Long = 0L
+    override suspend fun updateAgentRun(r: com.androidharness.app.marketing.database.MarketingAgentRun) {}
+    override fun agentRunsFlow(limit: Int): kotlinx.coroutines.flow.Flow<List<com.androidharness.app.marketing.database.MarketingAgentRun>> =
+        kotlinx.coroutines.flow.flowOf(emptyList())
+    override suspend fun agentRun(runId: Long): com.androidharness.app.marketing.database.MarketingAgentRun? = null
 }
 
 class MarketingPhase1Test {
