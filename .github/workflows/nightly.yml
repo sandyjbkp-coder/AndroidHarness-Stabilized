@@ -1,12 +1,9 @@
-name: Build CI APK
+name: Build APK
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
-
-permissions:
-  contents: read
 
 jobs:
   build:
@@ -14,71 +11,38 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # ✅ BUILD CI DEBUG (CORRECT FLAVOR)
       - name: Build CI Debug APK
         run: ./gradlew :app:assembleCiDebug --stacktrace
 
-      # ✅ UPLOAD CI DEBUG APK (CORRECT PATH)
       - name: Upload CI Debug APK
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v4
         with:
-          name: app-ci-debug
+          name: app-ci-debug-apk
           path: app/build/outputs/apk/ci/debug/app-ci-debug.apk
           retention-days: 30
           if-no-files-found: error
 
-      # ✅ BUILD CI TEST APK
       - name: Build CI Debug Test APK
         run: ./gradlew :app:assembleCiDebugAndroidTest --stacktrace
 
-      # ✅ UPLOAD CI TEST APK (CORRECT PATH)
       - name: Upload CI Debug Test APK
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v4
         with:
-          name: app-ci-debug-androidTest
+          name: app-ci-debug-androidTest-apk
           path: app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk
           retention-days: 30
-          if-no-files-found: error
-
-      # ✅ BUILD CI RELEASE (OPTIONAL)
-      - name: Build CI Release APK
-        run: ./gradlew :app:assembleCiRelease --stacktrace
-        continue-on-error: true
-
-      # ✅ UPLOAD CI RELEASE APK (OPTIONAL)
-      - name: Upload CI Release APK
-        uses: actions/upload-artifact@v5
-        with:
-          name: app-ci-release
-          path: app/build/outputs/apk/ci/release/app-ci-release.apk
-          retention-days: 30
           if-no-files-found: ignore
-
-      # ✅ BUILD SUMMARY
-      - name: Build Summary
-        if: always()
-        run: |
-          echo "════════════════════════════════════════════════════════════════"
-          echo "                    BUILD SUMMARY"
-          echo "════════════════════════════════════════════════════════════════"
-          echo ""
-          echo "✅ CI Debug APK: app/build/outputs/apk/ci/debug/app-ci-debug.apk"
-          echo "✅ CI Test APK: app/build/outputs/apk/androidTest/ci/debug/app-ci-debug-androidTest.apk"
-          echo ""
-          echo "📦 Artifacts uploaded and ready for download"
-          echo ""
-          echo "════════════════════════════════════════════════════════════════"
