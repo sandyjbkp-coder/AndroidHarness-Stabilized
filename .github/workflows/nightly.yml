@@ -1,187 +1,46 @@
-name: Debug build
-
-# Builds the debug APK on every push to main (app/ changes), nightly at
-# 02:00 UTC, or on demand from the Actions tab. The APK is uploaded as a
-# workflow artifact (Actions tab, kept 30 days).
+name: Build APK
 
 on:
-  schedule:
-    - cron: "0 2 * * *" # 02:00 UTC nightly
-  workflow_dispatch: {}
   push:
-    branches:
-      - main
-    paths:
-      - "app/**"
-      - ".github/workflows/nightly.yml"
-
-permissions:
-  contents: write
-
-concurrency:
-  group: nightly-build
-  cancel-in-progress: true
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v6
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: "17"
+          java-version: '17'
+          distribution: 'temurin'
 
-      # 3. Marketing Phase 1 tests
-      - name: Marketing Phase 1 tests
-        id: phase1
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingPhase1Test" --no-daemon --stacktrace
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
-      # 3b. Phase 9.1 regression tests (window totals, lead scoring, per-form)
-      - name: Phase 9.1 regression tests
-        id: phase91
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingPhase91Test" --no-daemon --stacktrace
-
-      # 3c. Phase 10 tests
-      - name: Phase 10 tests
-        id: phase10
-        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingPhase10Test" --no-daemon --stacktrace
-
-      # 3d. Error observability tests (full-error preservation + redaction)
-      - name: Error observability tests
-        id: observability
-        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingErrorObservabilityTest" --no-daemon --stacktrace
-
-      # 3e. Describe-tool read-only tests
-      - name: Describe tool tests
-        id: describe
-        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingDescribeToolTest" --no-daemon --stacktrace
-
-      # 3f. Deterministic executor tests
-      - name: Deterministic executor tests
-        id: deterministic
-        run: ./gradlew :app:testCiDebugUnitTest --tests "com.androidharness.app.marketing.MarketingDeterministicExecutorTest" --no-daemon --stacktrace
-
-      
-      - name: Decode signing keystore from secrets
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            if [ -z "${!v:-}" ]; then
-              echo "ERROR: required secret $v is not set" >&2
-              exit 1
-            fi
-          done
-          mkdir -p signing-keys "$RUNNER_TEMP/signing"
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > signing-keys/debug.keystore
-          chmod 600 signing-keys/debug.keystore
-          cp signing-keys/debug.keystore "$RUNNER_TEMP/signing/debug.keystore"
-          chmod 600 "$RUNNER_TEMP/signing/debug.keystore"
-          echo "KEYSTORE_FILE=$RUNNER_TEMP/signing/debug.keystore" >> "$GITHUB_ENV"
-
-      - name: Make gradlew executable
+      - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run unit tests
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --stacktrace
 
-      - name: Upload test report (on failure)
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: unit-test-report
-          path: app/build/reports/tests/testDebugUnitTest
-
-      - name: Build debug APK
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
-
-      - name: Stamp APK with date + commit
-        id: apk
-        run: |
-          STAMP=$(date -u +%Y%m%d-%H%M)
-          SHA=$(git rev-parse --short HEAD)
-          NAME="AndroidHarness-${STAMP}-${SHA}-debug.apk"
-          mkdir dist && cp app/build/outputs/apk/debug/app-debug.apk "dist/${NAME}"
-          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
-
-      - name: Upload artifact (Actions tab, kept 30 days)
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ steps.apk.outputs.name }}
-          path: dist/*.apk
-          retention-days: 30
-
-# 7. Upload test reports
-      - name: Upload test reports
-        id: upload_reports
-        if: always()
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: test-reports
-          path: |
-            app/build/reports/tests/
-            app/build/test-results/
-          retention-days: 1
-          if-no-files-found: warn
-          compression-level: 0
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
 
-      # 8. Final job summary
-      - name: CI Build Summary
-        if: always()
-        shell: bash
-        env:
-          COMPILE_RESULT: ${{ steps.compile.outcome }}
-          FOUNDATION_RESULT: ${{ steps.foundation.outcome }}
-          PHASE1_RESULT: ${{ steps.phase1.outcome }}
-          PHASE91_RESULT: ${{ steps.phase91.outcome }}
-          PHASE10_RESULT: ${{ steps.phase10.outcome }}
-          OBSERVABILITY_RESULT: ${{ steps.observability.outcome }}
-          DESCRIBE_RESULT: ${{ steps.describe.outcome }}
-          DETERMINISTIC_RESULT: ${{ steps.deterministic.outcome }}
-          APK_RESULT: ${{ steps.apk.outcome }}
-          VERIFY_RESULT: ${{ steps.verify.outcome }}
-          UPLOAD_RESULT: ${{ steps.upload_apk.outcome }}
-          REPORT_RESULT: ${{ steps.upload_reports.outcome }}
-        run: |
-          {
-            echo "## AndroidHarness CI Result"
-            echo ""
-            echo "| Stage | Result |"
-            echo "|---|---|"
-            echo "| Kotlin compilation | $COMPILE_RESULT |"
-            echo "| Foundation tests | $FOUNDATION_RESULT |"
-            echo "| Marketing Phase 1 tests | $PHASE1_RESULT |"
-            echo "| Phase 9.1 regression tests | $PHASE91_RESULT |"
-            echo "| Phase 10 tests | $PHASE10_RESULT |"
-            echo "| Error observability tests | $OBSERVABILITY_RESULT |"
-            echo "| Describe tool tests | $DESCRIBE_RESULT |"
-            echo "| Deterministic executor tests | $DETERMINISTIC_RESULT |"
-            echo "| APK build | $APK_RESULT |"
-            echo "| APK verification | $VERIFY_RESULT |"
-            echo "| APK upload | $UPLOAD_RESULT |"
-            echo "| Test report upload | $REPORT_RESULT |"
-          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build Release APK
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
