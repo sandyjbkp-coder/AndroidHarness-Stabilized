@@ -164,6 +164,7 @@ class AppContainer(val appContext: Context) {
     val taskOrchestrator: TaskOrchestrator by lazy {
         TaskOrchestrator(appContext)
     }
+
     val registry = ToolRegistry.default(
         fetchClient, todoStore, backgroundProcesses, linuxEnv, root, shellRouter, skills, codeGraph,
         imageStore = images,
