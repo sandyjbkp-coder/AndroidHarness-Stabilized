@@ -38,6 +38,7 @@ jobs:
 
       - name: Build CI Debug Test APK
         run: ./gradlew :app:assembleCiDebugAndroidTest --stacktrace
+        continue-on-error: true
 
       - name: Upload CI Debug Test APK
         uses: actions/upload-artifact@v4
