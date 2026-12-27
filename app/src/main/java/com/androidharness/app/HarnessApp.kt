@@ -107,6 +107,18 @@ class AppContainer(val appContext: Context) {
         ProviderFactory.registerGeminiCliProvider(gemini)
     }
 
+    // Extract Python agent assets before ToolRegistry initialization
+    // This must run synchronously to ensure assets are available when needed
+    init {
+        try {
+            com.androidharness.app.tools.python.AssetExtractor.extractIfNeeded(appContext)
+            android.util.Log.d("AppContainer", "Python agent assets extracted successfully")
+        } catch (e: Exception) {
+            android.util.Log.e("AppContainer", "Failed to extract Python agent assets", e)
+            // Non-fatal: app continues, but Python tools may fail at runtime if assets are missing
+        }
+    }
+
     val updates = com.androidharness.app.data.update.UpdateManager(appContext, root)
     val backgroundProcesses = com.androidharness.app.data.BgProcessStore(
         appContext, linuxEnv, root, workspaceRoot = workspace.appPrivateRoot,
@@ -152,7 +164,6 @@ class AppContainer(val appContext: Context) {
     val taskOrchestrator: TaskOrchestrator by lazy {
         TaskOrchestrator(appContext)
     }
-    com.androidharness.app.tools.python.AssetExtractor.extractIfNeeded(appContext)
     val registry = ToolRegistry.default(
         fetchClient, todoStore, backgroundProcesses, linuxEnv, root, shellRouter, skills, codeGraph,
         imageStore = images,
