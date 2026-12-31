@@ -207,7 +207,10 @@ object ThinkingSpecs {
      * toggle when that's the only dial the model has, null for non-reasoners.
      */
     fun openRouterReasoning(modelId: String?, rawRequested: ThinkingLevel): RouterReasoning? {
-        if (rawRequested == ThinkingLevel.OFF) return RouterReasoning(enabled = false)
+        // Some OpenRouter endpoints mandate reasoning and reject enabled=false (HTTP 400).
+        // When the user disables thinking, omit the reasoning field entirely so the
+        // endpoint uses its own default instead of an explicit disable.
+        if (rawRequested == ThinkingLevel.OFF) return null
         val devKey = "openrouter"
         val dyn = com.androidharness.app.llm.ModelsDev.entry(devKey, modelId)
         if (dyn?.reasoning == false) return null

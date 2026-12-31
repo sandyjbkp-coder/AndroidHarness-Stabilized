@@ -57,12 +57,15 @@ class ProviderRepository(
 
         // The harness catalog is the static anonymous pool. Overwrite whatever
         // older fetches saved so retired zen models never resurface in the picker.
+        // Also remove any stale cached catalog entry for harness from prefs.
         catalogMap[HarnessProvider.ID] = HarnessProvider.pooledModels
 
         prefs.asMap().asSequence()
             .filter { it.key.name.startsWith(CUSTOM_MODELS_PREFIX) }
             .forEach { (key, value) ->
                 val providerId = key.name.removePrefix(CUSTOM_MODELS_PREFIX)
+                // Harness provider uses pooledModels only — never merge stale cached custom models.
+                if (providerId == HarnessProvider.ID) return@forEach
                 val customList = runCatching {
                     json.decodeFromString(ListSerializer(ModelEntry.serializer()), value as String)
                 }.getOrDefault(emptyList())
